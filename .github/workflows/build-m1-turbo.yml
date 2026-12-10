@@ -2,6 +2,10 @@ name: Build Splash M1 Turbo
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Build target: engine | profiler | both"
+        default: "profiler"
   push:
     branches: [m1-turbo]
 
@@ -15,11 +19,20 @@ jobs:
         run: |
           xcodebuild -version
           xcrun -sdk macosx metal --version
-      - name: Build native splash engine + metallib
+      - name: Build target
         run: |
-          make -j"$(sysctl -n hw.ncpu)" build/splash
-          ls -lh build/splash build/metal/*.metallib 2>/dev/null || ls -lh build/
-      - name: Upload splash-m1-turbo artifact
+          T="${{ inputs.target || 'profiler' }}"
+          if [ "$T" = "profiler" ]; then
+            make -j"$(sysctl -n hw.ncpu)" build/engine-tests/decode-profile
+            ls -lh build/engine-tests/decode-profile
+          elif [ "$T" = "engine" ]; then
+            make -j"$(sysctl -n hw.ncpu)" build/splash
+            ls -lh build/splash build/*.metallib 2>/dev/null || ls -lh build/
+          else
+            make -j"$(sysctl -n hw.ncpu)" build/splash build/engine-tests/decode-profile
+            ls -lh build/splash build/engine-tests/decode-profile
+          fi
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: splash-m1-turbo-arm64
@@ -27,5 +40,5 @@ jobs:
             build/splash
             build/*.metallib
             build/metal/*.metallib
+            build/engine-tests/decode-profile
           if-no-files-found: warn
-# trigger workflow index
