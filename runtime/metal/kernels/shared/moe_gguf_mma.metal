@@ -131,6 +131,10 @@ template <ushort Rows, class Body> inline void moe_mma_live_rows(uint rows, Body
 
 // The down pass: projection 2 of the tiles' experts over the intermediate into bf16 outputs. Threadgroup (x, y)
 // computes 64 columns of tile y of the pass's range, two simdgroups of 32 columns each.
+constant constexpr ushort kMoeMmaDownColumnRows = 4u;
+inline bool moe_mma_down_column_tile(device const MoeTileDescriptor *tiles, uint t) {
+  return tiles[t].rows <= kMoeMmaDownColumnRows && (t == 0 || tiles[t - 1].expert != tiles[t].expert);
+}
 template <ushort Rows, uint Shared>
 kernel void moe_expert_gguf_mma_down(device bfloat *input [[buffer(0)]], device const MoeTileDescriptor *tiles [[buffer(1)]],
                                      device const uint *tile_count [[buffer(2)]], device uchar *sw0 [[buffer(3)]],
@@ -153,7 +157,7 @@ kernel void moe_expert_gguf_mma_down(device bfloat *input [[buffer(0)]], device 
   device bfloat *x = input + ulong(tile.first_row) * p.input_size;
   const ulong out = ulong(tile.first_row) * p.output_size;
   const uint origin = group.x * GGUF_TILE_COLUMNS + simd_group * kColumns, thread_index = simd_group * 32 + simd_lane;
-  // A tile of at most GGUF_COLUMN_ROWS live rows runs the column tile (kernels/common/gguf_column_tile.h), as
+  // A tile of at most kMoeMmaDownColumnRows live rows runs the column tile (kernels/common/gguf_column_tile.h), as
   // moe_expert_gguf's does: a GEMV in registers without a stage or barrier, where the staged MMA tile's padded 8-row
   // steps and their per-step stage barrier bound a one- or two-row tile, not DRAM. A decode tile of a sparse route
   // (Qwen3.8-Flash-Next: ten of 512 experts a layer) is almost always such a tile. Only the formats of
@@ -161,22 +165,22 @@ kernel void moe_expert_gguf_mma_down(device bfloat *input [[buffer(0)]], device 
   // measured on M1 Max, the column tile halves these tiles' time on Q2_0 but runs ~11% slower than the staged MMA
   // on IQ3_XXS, whose heavier weights and dequant outweigh the stage it skips; formats not measured stay on the
   // staged MMA.
-  if (moe_column_tile(tiles, t) && s.format == FmtQ20::Id) {
-    float sums[GGUF_COLUMN_ROWS];
-    column_dot<FmtQ20, GGUF_COLUMN_ROWS>(x, tile.rows, p.input_size, s.w0, s.w1, s.meta, origin + simd_lane, 0,
+  if (moe_mma_down_column_tile(tiles, t) && s.format == FmtQ20::Id) {
+    float sums[kMoeMmaDownColumnRows];
+    column_dot<FmtQ20, kMoeMmaDownColumnRows>(x, tile.rows, p.input_size, s.w0, s.w1, s.meta, origin + simd_lane, 0,
                                              p.input_size / 32, tl, sums);
     for (uint row = 0; row < tile.rows; ++row)
       output[out + ulong(row) * p.output_size + origin + simd_lane] = bfloat(sums[row] * scale);
     return;
   }
-  if (moe_mma_grid_column_pass<Rows, 2>() && moe_column_tile(tiles, t) &&
+  if (moe_mma_grid_column_pass<Rows, 2>() && moe_mma_down_column_tile(tiles, t) &&
       moe_mma_grid_column_format<Rows>(s.format)) {
     // The column formats but Q2_0 (moe_mma_grid_column_pass): the grids' constant tables, or NVFP4's and IQ4_NL's
     // pair tables, which every thread fills first.
-    float sums[GGUF_COLUMN_ROWS];
+    float sums[kMoeMmaDownColumnRows];
     moe_mma_grid_column<Rows, 2>(s.format, [&](auto f) {
       quant_pair_table<decltype(f)>(tl, thread_index, GGUF_STAGED_THREADS);
-      column_dot_rows_independent<decltype(f), GGUF_COLUMN_ROWS, true>([&](uint r) { return x + ulong(r) * p.input_size; },
+      column_dot_rows_independent<decltype(f), kMoeMmaDownColumnRows, true>([&](uint r) { return x + ulong(r) * p.input_size; },
                                                            tile.rows, p.input_size, s.w0, s.w1, s.meta,
                                                            origin + simd_lane, 0, p.input_size / 32, tl, sums);
     });
