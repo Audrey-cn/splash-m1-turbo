@@ -638,16 +638,18 @@ MoeConfig selectMoe(const KernelCalibration &calibration, Int8Activations int8Ac
     const double tiles =
         shape.experts * (1.0 - std::pow(1.0 - double(shape.expertsPerToken) / shape.experts, rows)) +
         shape.sharedSlices * double((rows + 7) / 8);
-    const auto partitions = [&](uint32_t columns) -> uint8_t {
+    const auto partitions = [&](uint32_t columns, bool gateUp) -> uint8_t {
       const double perCore = columns * tiles / calibration.cores;
-      return perCore < law.occupancy.saturating ||
+      const double saturating =
+          calibration.simdgroupMma && gateUp ? std::max<double>(law.occupancy.saturating, 65.0) : law.occupancy.saturating;
+      return perCore < saturating ||
                      (perCore > double(law.fromWaves) * law.occupancy.resident &&
                       perCore <= double(law.waves) * law.occupancy.resident)
                  ? 2
                  : 1;
     };
-    config.gateUpPartitions = partitions(shape.expertIntermediateSize / GGUF_STAGED_COLUMNS);
-    config.downPartitions = partitions(shape.hiddenSize / GGUF_TILE_COLUMNS);
+    config.gateUpPartitions = partitions(shape.expertIntermediateSize / GGUF_STAGED_COLUMNS, true);
+    config.downPartitions = partitions(shape.hiddenSize / GGUF_TILE_COLUMNS, false);
   }
   return config;
 }
