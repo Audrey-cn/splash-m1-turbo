@@ -28,3 +28,4 @@ jobs:
             build/*.metallib
             build/metal/*.metallib
           if-no-files-found: warn
+# trigger workflow index
