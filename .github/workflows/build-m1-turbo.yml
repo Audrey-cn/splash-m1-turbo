@@ -1,0 +1,30 @@
+name: Build Splash M1 Turbo
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [m1-turbo]
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Xcode & Metal toolchain
+        run: |
+          xcodebuild -version
+          xcrun -sdk macosx metal --version
+      - name: Build native splash engine + metallib
+        run: |
+          make -j"$(sysctl -n hw.ncpu)" build/splash
+          ls -lh build/splash build/metal/*.metallib 2>/dev/null || ls -lh build/
+      - name: Upload splash-m1-turbo artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: splash-m1-turbo-arm64
+          path: |
+            build/splash
+            build/*.metallib
+            build/metal/*.metallib
+          if-no-files-found: warn
