@@ -1,102 +1,97 @@
-# Splash M1 Max Turbo — Qwen4-35B-A3B Local Engineering & Optimization Log
+# Splash M1 Max Turbo — Qwen4-35B-A3B engineering log
 
-This repository branch (`Audrey-cn/splash-m1-turbo`, branch `m1-turbo`) documents our end-to-end engineering journey optimizing **Qwen4-35B-A3B (4.594 bpw uncensored MLX + full multimodal vision)** on **Apple M1 Max (Apple7, 24-core GPU, 400 GB/s unified memory, 64 GB RAM, macOS 27.2.1, Metal 4)**.
+[Back to the bilingual quick start / 返回双语启动说明](./README.md) · [Measure a new request / 复测方法](#6-measure-a-new-request)
 
-All optimizations follow a strict empirical discipline: **keep only verified wins, roll back every regression, preserve 100% of intelligence (no 3-bit degradation) and full vision capabilities (`text / image / pdf`).**
+## 1. Historical measurements
 
----
+The [original summary](https://github.com/Audrey-cn/splash-m1-turbo/blob/8e7d823e740f9740bf9c8820819e3707b3b3d420/M1_MAX_TURBO_GUIDE.md#L9-L35) and [README table](https://github.com/Audrey-cn/splash-m1-turbo/blob/8e7d823e740f9740bf9c8820819e3707b3b3d420/README.md#L20-L33) report the following results on a single Apple M1 Max. The links preserve the record available at `8e7d823e`. The exact build for each run is unknown.
 
-## 1. Final Champion Performance Summary
+| Workload | `llama.cpp` decode (tok/s) | Turbo decode (tok/s) | Turbo tokens/cycle | Reported Turbo TTFT |
+|---|---:|---:|---:|---:|
+| Structured JSON (`JSON_DATA`) | ~29 | **97.2** | 5.3 | 0.2 s |
+| Hermes, 64K, 20 tools, 99.9% prompt cache hit on Turbo | ~26 | **65.7–72.0** | 4.5–5.2 | 0.2 s |
+| Async Python (`EN_CODE`) | ~30 | 68.4 | 3.5 | 0.2 s |
+| Chinese technical analysis (`ZH_TECH`) | ~28 | 54.0–61.8 | 2.8–3.2 | 0.2 s |
+| Chinese literary dialogue | ~26 | 33.3–42.9 | 1.6–2.2 | 0.2 s |
 
-| Scenario / Workload | Champion (`splash-m1-turbo` + `uncen-v1` + 128K) | Starting Baseline (`llama.cpp`) | Speedup |
-|---|---:|---:|---:|
-| **Hermes Live Agent (64K ctx, 20 tools, 99.9% cache hit)** | **65.7 – 72.0 tok/s** (`4.5–5.2 tok/cyc`, TTFT `0.2s`) | ~26 tok/s | **~2.5×** |
-| **Structured JSON (`JSON_DATA`)** | **97.2 tok/s** (`5.3 tok/cyc`, TTFT `0.2s`) | ~29 tok/s | **~3.3×** |
-| **Python Async Code (`EN_CODE`)** | **68.4 tok/s** (`3.5 tok/cyc`, TTFT `0.2s`) | ~30 tok/s | **~2.3×** |
-| **Chinese Tech Analysis (`ZH_TECH`)** | **54.0 – 61.8 tok/s** (`2.8–3.2 tok/cyc`, TTFT `0.2s`) | ~28 tok/s | **~2.0×** |
-| **Chinese Literary / Uncensored Dialogue** | **33.3 – 42.9 tok/s** (`1.6–2.2 tok/cyc`, TTFT `0.2s`) | ~26 tok/s | **~1.4×** |
-| **Multi-Concurrency (2-way / 4-way)** | **55.1 tok/s** (2.0× linear) / **67.1 tok/s** (2.43×) | — | — |
-| **Vision Multimodal (Image + PDF)** | **2.43s** end-to-end accurate recognition | — | Intact |
+**Reading the numbers.** The 97.2 peak belongs to structured JSON. Compare 64K Hermes with its own ~26 tok/s baseline. The reported 0.2 s time to first token (TTFT) in that session includes substantial prompt reuse. Cold prefill has a [separate measurement](#4-prefill-and-system-conditions). The 128K setting caps context length. A speculative cycle can emit several tokens, so tokens/cycle and tokens/second measure different things.
 
-**Active Stack**:
-- **Engine**: `Audrey-cn/splash-m1-turbo` (`m1-turbo`, local Xcode 27.2 + Metal 4.0 build)
-- **Target Model**: `zonqio/Qwen4-35B-A3B-Uncen-MLX` (32.2 GB, 4.594 bpw mixed-precision uncensored MLX + Vision)
-- **Draft Model**: Local on-policy self-distilled `DFlash2` (`dflash2-qwen4-35b-a3b-uncen-v1`, 790 MB BF16)
-- **Runtime Flags**: `--max-context 131072 --weights auto --kv-format nvfp4 --ple-memory auto --ple-file-cache on --persistent-cache --thinking-token-budget 2048 --activations auto` with `SPLASH_ANE_MIXER=1 SPLASH_ANE_MIXER_SPLIT=0`
+**Limits.** The public record lacks the full prompts, tool schemas, precise model revisions, matched cache states for all baselines, repeat counts and per-request traces. Ranges are as reported. The two stacks differ in quantization, adapters and drafting, so the comparison cannot isolate the engine’s contribution. Independent reproduction and a controlled output-quality comparison remain open.
 
----
+Other observations had no matching baseline. Two and four concurrent requests were reported at 55.1 and 67.1 tok/s respectively, with aggregation unspecified. A multimodal example took 2.43 s end to end. One example cannot establish accuracy across images and PDFs.
 
-## 2. Engine & Architecture Progression
+## 2. Configurations
 
-1. **`llama.cpp` (`UD-Q5_K_XL` + Heretic v2 LoRA + MTP)**: `26.3 – 30.1 tok/s`. Bottlenecked by slower GGUF MoE/GDN path and LoRA overhead.
-2. **`oMLX v0.8.6rc1` (`uncen-mlx`, `affine4` KV)**: `30.1 – 41.6 tok/s`. Native MLX improved throughput, but lacked Splash's DFlash2 parallel block-diffusion drafter and NVFP4 sparse attention.
-   - Tested 3-bit `oQ3e-mtp`: **Rejected** due to measurable reasoning degradation (miscounted 40 degraded modules as 28) without meaningful speed gain over 4.6-bit.
-3. **Stock `Splash 1.8.0-m1` (Apple7)**: `42.2 tok/s` short, `47.1 tok/s` 13.7K hot. Unlocked DFlash2 + NVFP4 KV + SSD PLE streaming.
-4. **Custom `splash-m1-turbo` (Metal 4 + ANE + Local Self-Distilled DFlash2)**: **54 – 97.2 tok/s** (65–72 tok/s in real 64K Hermes Agent sessions).
+- **Machine** · Apple M1 Max (Apple7, 24 GPU cores, 64 GB unified memory, 400 GB/s rated bandwidth), macOS 27.2.1, High Power Mode. The local Turbo build used Xcode 27.2 and Metal 4.
+- **Starting point** · `llama.cpp` with UD-Q5_K_XL + Heretic v2 LoRA + MTP. The broader exploration recorded 26.3–30.1 tok/s. `oMLX v0.8.6rc1` with `uncen-mlx` and `affine4` KV yielded 30.1–41.6 tok/s. A 3-bit `oQ3e-mtp` trial miscounted 40 modules as 28 in one task.
+- **Stock Splash** · `1.8.0-m1` on Apple7 with DFlash2, NVFP4 KV and SSD PLE streaming. The notes list 42.2 tok/s on a short input and 47.1 tok/s on a **13.7K** warm prompt. A 64K stock result is missing.
+- **Turbo** · `m1-turbo`, `zonqio/Qwen4-35B-A3B-Uncen-MLX` (32.2 GB, 4.594 bpw, vision enabled), local BF16 `dflash2-qwen4-35b-a3b-uncen-v1` draft (790 MB), NVFP4 KV with `--max-context 131072`, persistent cache and the optional ANE mixer. The [64 GB launch example](./README.md) lists the flags. Its draft path is a placeholder. The original checkpoint is unavailable here.
 
----
+## 3. Apple7 tile experiment
 
-## 3. Kept Optimizations (Verified Wins on M1 Max 24-Core)
+**Question.** Can the MoE column path reuse a weight load over four rows on Apple7? The two projections showed different trade-offs.
 
-| Commit / Change | Mechanism | Measured Impact |
+1. [`e6b8a712`](https://github.com/Audrey-cn/splash-m1-turbo/commit/e6b8a7120c88bdc3101ddfabba17a36def4628a0) tried four rows for both `gate_up` and `down`. The reported `gate_up` time rose from **23.93 to 26.07 ms** (+8.9%). The paired gate and up accumulators may increase register pressure. A spill trace would be needed to confirm that explanation.
+2. [`b1d35848`](https://github.com/Audrey-cn/splash-m1-turbo/commit/b1d358485b494c281d4222af3bac89adc61d1e00) kept four rows for `down` and restored two for `gate_up`. Reported `down` time fell **12.1%**. The **whole cycle** fell from **83.08 to 76.92 ms** (−7.4%). The cycle includes the operator, so these reductions overlap.
+
+**Check the implementation.** In [`moe_gguf_mma.metal`](./runtime/metal/kernels/shared/moe_gguf_mma.metal), find `kMoeMmaDownColumnRows = 4u` and the `g` and `u` arrays sized with `GGUF_COLUMN_ROWS`. [`Gguf.h`](./runtime/metal/abi/Gguf.h) defines that shared limit as `2u`. These sources verify the choice of tile sizes. Timing requires a hardware run.
+
+### Upstream and ported changes
+
+The branch builds on [incoai/splash](https://github.com/incoai/splash) and [paperniuk/splash](https://github.com/paperniuk/splash) (`apple7-m1-1.8.0`). Each row has its own measurement scope.
+
+| Source and local commit | Change | Observation |
 |---|---|---|
-| `92481813` (Upstream PR `#1134`) | Hoist sparse softmax row invariants to tile init | Cleaner sparse attention inner loop |
-| `b1d35848` (**Custom Apple7**) | Widen MoE `down`-only register column tile from 2 → **4 rows** (`kMoeMmaDownColumnRows = 4u`) | **`down` -12.1%**, whole decode cycle **-7.4%** (`83.08 → 76.92 ms`) |
-| `1dda8b9f` (`paperniuk/splash#148`) | Expand NVFP4 sparse attention keys once into threadgroup stage | `attention_nvfp4_sparse_sgf` **-8.4%** at 4K |
-| `10c4f87a` (`paperniuk/splash#142`) | Opt-in FP16 Apple Neural Engine prefill offload (`SPLASH_ANE_MIXER=1`, `SPLASH_ANE_MIXER_SPLIT=0`) | 22.1K Cold TTFT **-8.2%** (`80.84s → 74.20s`, `298 tok/s`), half the wired RAM of `SPLIT=1` (+0.66 GiB vs +1.32 GiB), and faster decode due to lower GPU thermal contention |
-| `d6529376` (Ported from `pr-144` + `down` 4-row preserved) | Apple7 MoE `narrow()` in-place routed inputs (eliminates 40 `moe_gather_rows` dispatches/cycle) + Split-K2 (`Partitions=2`) | `1:8` step `32.99 → 32.17 ms`, `EN_CODE` **68.4 tok/s**, `JSON` **97.2 tok/s** |
-| **Local On-Policy DFlash2 Self-Distillation (`uncen-v1`)** | Exact MLX port of DFlash2 (`dev/tools/dflash2_distill/`), trained on 54 on-policy trajectories (~21K tokens) captured via Splash `RuntimeInstrumentation::lastCapturedRows` (`[19, 23, 27, 31, 35]`), 2 epochs cosine AdamW (`lr=1.5e-5`, `wd=0.05`) | **5/5 held-out scenarios improved**: mean `tok/cycle` **`2.52 → 3.08` (+22.2%)**, `ZH_TECH` **+31.8%**, **100% lossless** |
+| incoai #1134 · [`92481813`](https://github.com/Audrey-cn/splash-m1-turbo/commit/924818132393b4bd6be2f43584c224bd9fc69a9e) | Hoist sparse softmax row invariants to tile initialization | No separate timing recorded |
+| paperniuk #148 · [`1dda8b9f`](https://github.com/Audrey-cn/splash-m1-turbo/commit/1dda8b9f29e19d6711ae19e5cd906696316b6a15) | Expand NVFP4 keys in threadgroup memory | `attention_nvfp4_sparse_sgf` time −8.4% at 4K |
+| paperniuk #142 · [`10c4f87a`](https://github.com/Audrey-cn/splash-m1-turbo/commit/10c4f87ae9c9f8e18d42b96b6c4975f4a01de1cf) | Optional FP16 ANE mixer | Cold 22.1K prompt, see below |
+| `pr-144` port · [`d6529376`](https://github.com/Audrey-cn/splash-m1-turbo/commit/d6529376a4cd7536093c5dbf6a575c55057fa88c) | In-place routed inputs and Split-K2, retaining four-row `down` | 40 fewer `moe_gather_rows` dispatches per cycle, `1:8` step 32.99 → 32.17 ms |
 
----
+## 4. Prefill and system conditions
 
-## 4. Critical System & Serving Discoveries
+**ANE mixer.** [`AneMixer.cpp`](./runtime/ops/AneMixer.cpp) defaults the mixer to off. With `SPLASH_ANE_MIXER=1 SPLASH_ANE_MIXER_SPLIT=0`, eligible [prefill projections](./runtime/ops/AneMixer.hpp) send only z/gate work to the ANE. A separate **22.1K cold prompt** showed TTFT of **80.84 → 74.20 s** (−8.2%, about 298 prompt tok/s). Reported additional wired memory was 0.66 GiB for split 0 and 1.32 GiB for split 1. To retest, restart with mixer off and on, keep the same prompt and draft, verify zero cache matches in each run and record actual ANE activity.
 
-1. **macOS Low Power Mode (`powermode 1`) Silent GPU Throttle**:
-   - Even while plugged into AC power, `powermode 1` capped M1 Max GPU clocks by ~35–40%, inflating `8:8` decode step cost from **`54.53 ms` → `82.98 ms` (+53.7%)** and persisting slow `StepCosts` in `$(getconf DARWIN_USER_CACHE_DIR)/splash-ane/remembered-*`.
-   - Switching to **High Power Mode (`powermode 2`)** and clearing `remembered-*` immediately unlocked **+50% to +83%** speed across all workloads.
-2. **Parallels VM Swap Elimination**:
-   - Suspending a background Windows 11 VM eliminated 16.2 GB of macOS swap that had been throttling unified memory bandwidth by >50%.
-3. **Hermes 64K Truncation Fix (`64K → 128K`)**:
-   - With `protect_first_n: 3` + `protect_last_n: 20` + 20 tool definitions, protected messages alone reached `63,893` tokens, leaving only `1,643` tokens before hitting `65,536` and truncating tool calls.
-   - Raising `--max-context` and Hermes `context_length` to **`131072` (128K)** gave 65K+ tokens of output runway while keeping `0.2s` TTFT and `65–72 tok/s` via NVFP4 KV cache and offloading Hermes background compression (`auxiliary.*`) to official `DeepSeek Flash`.
+**Power and memory.** The `8:8` step rose from 54.53 to 82.98 ms in Low Power Mode, even on AC. A separate run had a Windows VM and 16.2 GB of swap. Log energy mode, other active workloads, swap and any reused cost estimates before comparing runs. Several settings changed together during troubleshooting.
 
----
+**Hermes.** With `protect_first_n: 3`, `protect_last_n: 20` and 20 tools, protected messages consumed 63,893 of 65,536 tokens. The remaining 1,643 left little room for tool calls. Both `--max-context` and Hermes `context_length` were raised to 131072. The setup delegated background compression to DeepSeek Flash. Treat the recorded rate as local generation speed, separate from the time and cost of a complete agent task.
 
-## 5. Experiments Tried & Rolled Back (Do Not Repeat)
+## 5. Draft and other experiments
 
-| Experiment | Result | Root Cause |
-|---|---|---|
-| Widening MoE `gate_up` register column tile to 4 rows (`e6b8a712`) | **-8.9% regression** (`23.93 → 26.07 ms`) | Apple7 register spilling (`gate_up` holds dual accumulators unlike `down`) |
-| `--state-format bf16` | **-32% to -46% regression** | GDN recurrent state drift degraded DFlash2 acceptance |
-| `--ple-memory 12G` | **-11% to -50% regression** | Unified memory pressure; keep `--ple-memory auto` |
-| `V8 GDN Prefill` (`pr-144`, 2 rows/thread, Block=8) | **-10.4% regression** (`74.2s → 82.8s`) | `1.8.0-m1` already stages `bfloat` in TG mem (8.8 KB, full occupancy); V8 doubled register pressure and doubled barriers |
-| `DirectSpanChain` (`linear_gguf_sgmatrix.metal`) | Neutral (±2% ABBA noise) | Rolled back to keep diff minimal |
-| `--verify-rows all` vs `auto` | **-6% to -15% slower** than `auto` | `auto` dynamically trims low-probability tail rows |
-| 300-seq hard-label `v2` (810 steps, frozen `candidate_selector`) | `2.76 tok/cyc` vs `v1` `3.08 tok/cyc` | Hard-label over-sharpening drifted from frozen `candidate_selector` codebooks |
-| 300-seq joint `v2-joint` (unfrozen `candidate_selector`) | `2.94 tok/cyc` (beat frozen `v2`, still below `v1`) | 127M sparse codebook params need 10K+ sequences; 300 seqs is too small for sparse codebook updates |
-| Cloud Colab A100 80GB KL distillation (`zh-ultra-500`) using `huihui-ai` teacher | `2.70 tok/cyc` vs `v1` `3.08 tok/cyc` (**0/5**) | **Off-policy teacher mismatch**: `huihui-ai` vs local `zonqio` hidden-state & token drift; on-policy distillation against the exact served target (`uncen-v1`) is decisive |
-| Compact Chinese Draft Vocabulary (`148K → 96K`) | Not implemented | Profiler showed draft `lm_head` is only ~1.5 ms/cycle (<1% potential gain) |
+The [MLX training script](./dev/tools/dflash2_distill/train_dflash2.py) uses local paths and expects a corpus plus captured BF16 states. The `uncen-v1` notes describe 54 on-policy trajectories (~21K tokens), capture layers `[19, 23, 27, 31, 35]`, two epochs of cosine AdamW (`lr=1.5e-5`, `wd=0.05`). Across five held-out scenarios the recorded mean rose from **2.52 to 3.08 tokens/cycle** (+22.2%), with gains on all five. This measures speculative decoding efficiency. The training inputs, checkpoint and full evaluation outputs are unavailable here.
 
----
+| Trial | Historical observation |
+|---|---|
+| `--state-format bf16` | Reported slowdown of 32–46% |
+| `--ple-memory 12G` | Reported slowdown of 11–50% |
+| V8 GDN prefill (two rows/thread, block 8) | 74.2 → 82.8 s |
+| `DirectSpanChain` | Within ±2% ABBA variation |
+| `--verify-rows all` | 6–15% slower than `auto` |
+| 300-sequence hard-label `v2`, frozen selector, 810 steps | 2.76 tokens/cycle |
+| 300-sequence `v2-joint`, trainable selector | 2.94 tokens/cycle |
+| `zh-ultra-500` KL distillation with a `huihui-ai` teacher on A100 | 2.70 tokens/cycle, below `v1` on all five |
+| Compact Chinese vocabulary (148K → 96K) | Idea only. The draft `lm_head` took ~1.5 ms/cycle. |
 
-## 6. Local Build & Launch Quick Reference
+## 6. Measure a new request
+
+Use the [source launch instructions](./README.md) with a compatible local draft. Once the server is ready on loopback, run this **new smoke test** in another terminal. The short prompt differs from the original `JSON_DATA` and Hermes inputs.
+
+按 README 启动后，在另一个终端执行下面的本地请求。它用于核对服务、输出与计时字段。原始提示词和草稿权重缺失，这条请求无法复现历史峰值。
 
 ```zsh
-# Local Xcode 27.2 + Metal 4 incremental build (~10–25s)
-make -j10 build/splash build/splash.metallib
-
-# Recommended launch environment (M1 Max 24-core, 64 GB, High Power Mode)
-export SPLASH_ANE_MIXER=1
-export SPLASH_ANE_MIXER_SPLIT=0
-python3 -m install.launcher serve \
-  --model zonqio/Qwen4-35B-A3B-Uncen-MLX \
-  --model-dir /path/to/qwen4-35b-a3b-uncen-mlx \
-  --draft-model /path/to/dflash2-qwen4-35b-a3b-uncen-v1 \
-  --served-model-name qwen4-35b-a3b-uncen-mlx \
-  --announce-served-name --offline \
-  --host 127.0.0.1 --port 8000 \
-  --max-context 131072 --weights auto --kv-format nvfp4 \
-  --ple-memory auto --ple-file-cache on \
-  --persistent-cache --cache-dir /path/to/splash-cache \
-  --thinking-token-budget 2048 --activations auto
+curl --noproxy '*' -fsS http://127.0.0.1:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen4-35b-a3b-uncen-mlx","messages":[{"role":"user","content":"Return only a JSON array of the integers 1 to 64 in ascending order."}],"temperature":0,"max_tokens":512,"enable_thinking":false,"stream":false}'
 ```
+
+Check `choices[0].message.content` for the ordered array and inspect `finish_reason` before comparing rates. Keep each response. See [the API timing definitions](./docs/api.md) and [`timings_dict`](./server/metrics.py).
+
+| Response field | Meaning for this measurement |
+|---|---|
+| `timings.cache_n` / `timings.prompt_n` | Cached tokens divided by full prompt tokens. Record the counts even if the second call reuses nothing. |
+| `timings.prompt_ms` | Native start to first emission, excluding the initial admission queue. Measure client latency separately. |
+| `timings.predicted_n`, `timings.predicted_ms` | Total completion tokens and elapsed time from first emission to finish. |
+| `timings.predicted_per_second` | Decode rate excludes the entire first emission, which may contain multiple tokens. A zero can indicate an unavailable rate. |
+
+For a comparison, record the commit, chip, RAM, OS, build tools, energy mode, target and draft hashes, launch flags, exact request and concurrency. Start each cold series with a fresh cache directory and a restarted server. Repeat the same prompt for a warm series and classify by observed cache counts. Alternate configurations, retain failures and raw responses, and publish the repeat count, median and range for each workload and cache state. Remove private prompts and credentials before sharing. For lower-level measurements see [local benchmarks](./docs/validate.md#local-benchmarks).
+
+复测时固定输入、权重、并发和电源模式，一次只改一个变量。按实际缓存命中数区分冷、热请求。分别报告样本数、中位数、范围与失败记录，并附脱敏后的逐次结果。
