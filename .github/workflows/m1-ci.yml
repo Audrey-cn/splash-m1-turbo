@@ -8,9 +8,9 @@ name: M1 fork CI
 
 on:
   pull_request:
-    branches: ["apple7-m1-*", "m1"]
+    branches: ["apple7-m1-*", "m1", "m1-turbo"]
   push:
-    branches: ["apple7-m1-*"]
+    branches: ["apple7-m1-*", "m1-turbo"]
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +25,26 @@ env:
   HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
 jobs:
+  fixtures:
+    name: Architecture and benchmark fixtures (Python 3.12)
+    if: github.base_ref == 'm1-turbo' || github.ref == 'refs/heads/m1-turbo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check architecture and whitespace
+        run: |
+          python3.12 -B dev/tools/check_architecture.py
+          git diff --check "$(git hash-object -t tree /dev/null)" HEAD
+      - name: Run model-free benchmark tests
+        run: python3.12 -B -m unittest dev.tests.tools.test_abba dev.tests.tools.test_serving_benchmark
+
+  # Keep the extended suite for the original branches and manual runs.
+  # Build Splash M1 Turbo covers the native profiler on Turbo PRs and pushes.
   check:
+    if: github.event_name == 'workflow_dispatch' || (github.base_ref != 'm1-turbo' && github.ref != 'refs/heads/m1-turbo')
     name: Source, CPU runtime, Python and native builds
     runs-on: macos-26
     timeout-minutes: 150
