@@ -71,6 +71,8 @@ The [MLX training script](./dev/tools/dflash2_distill/train_dflash2.py) uses loc
 | `zh-ultra-500` KL distillation with a `huihui-ai` teacher on A100 | 2.70 tokens/cycle, below `v1` on all five |
 | Compact Chinese vocabulary (148K → 96K) | Idea only. The draft `lm_head` took ~1.5 ms/cycle. |
 
+**External engine cross-check (2026-12-19).** Atomic Engine 0.1.66 (`strata-poly`, AD-IQ3_S + MTP window 8 / lookup 3) was run on the same M1 Max and the same four prompts. Its engine-reported decode mean was **27.8 tok/s** against **91.7 tok/s** for the Splash `control_m0_warm` run (30.3%). The full table, measurement caveats and what was not isolated are in [Atomic Engine comparison](./dev/benchmarks/atomic-engine-ad-iq3s.md). Atomic was not adopted.
+
 ## 6. Measure a new request
 
 Use the [source launch instructions](./README.md) with a compatible local draft. Once the server is ready on loopback, run this **new smoke test** in another terminal. The short prompt differs from the original `JSON_DATA` and Hermes inputs.
