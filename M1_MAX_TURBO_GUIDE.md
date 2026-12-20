@@ -75,6 +75,10 @@ The [MLX training script](./dev/tools/dflash2_distill/train_dflash2.py) uses loc
 
 ## 6. Measure a new request
 
+For the versioned community JSON64 benchmark, including pinned public models,
+offline correctness fixtures and cold/warm measurement, see
+[JSON64 v1](./dev/benchmarks/json_array/README.md).
+
 Use the [source launch instructions](./README.md) with a compatible local draft. Once the server is ready on loopback, run this **new smoke test** in another terminal. The short prompt differs from the original `JSON_DATA` and Hermes inputs.
 
 按 README 启动后，在另一个终端执行下面的本地请求。它用于核对服务、输出与计时字段。原始提示词和草稿权重缺失，这条请求无法复现历史峰值。
