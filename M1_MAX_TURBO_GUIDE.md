@@ -1,6 +1,6 @@
 # Splash M1 Max Turbo — Qwen4-35B-A3B engineering log
 
-[Back to the bilingual quick start / 返回双语启动说明](./README.md) · [Measure a new request / 复测方法](#6-measure-a-new-request)
+[Quick start (English)](README.md#quick-start) · [快速开始（中文）](README.zh-CN.md#快速开始) · [Measure a new request / 复测方法](#6-measure-a-new-request)
 
 ## 1. Historical measurements
 
