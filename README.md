@@ -1,60 +1,66 @@
-<div align="center">
-
 # ⚡ Splash M1 Turbo
 
-**Metal tuning for Qwen4-35B-A3B on Apple M1 Max**<br />
-**在 M1 Max 上优化 Qwen4-35B-A3B 的本地推理**
+**Metal-tuned local inference for Qwen4-35B-A3B on Apple M1 Max.**
 
 [![Release](https://img.shields.io/github/v/release/Audrey-cn/splash-m1-turbo?color=brightgreen&label=Release)](https://github.com/Audrey-cn/splash-m1-turbo/releases)
-[Engineering log / 工程记录](./M1_MAX_TURBO_GUIDE.md) · [New measurement / 复测方法](./M1_MAX_TURBO_GUIDE.md#6-measure-a-new-request) · [Community benchmarks / 社区共测](./CONTRIBUTING.md#contribute-a-benchmark-result) · [Releases / 下载](https://github.com/Audrey-cn/splash-m1-turbo/releases)
 
-</div>
+**English** · [简体中文](README.zh-CN.md)
 
-On a 24-core M1 Max, the recorded **structured JSON peak was 97.2 tok/s**. A **64K Hermes session** with 20 tools and **99.9% prompt cache hits** decoded at **65.7–72.0 tok/s**. The 128K setting is the context limit.
+[Download](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) · [Quick start](#quick-start) · [Engineering log](M1_MAX_TURBO_GUIDE.md) · [Community benchmarks](#community-benchmarks)
 
-在 24 核 GPU 的 M1 Max 上，**结构化 JSON 峰值为 97.2 tok/s**。**64K Hermes 会话**带 20 个工具，提示词缓存命中 **99.9%** 时解码为 **65.7–72.0 tok/s**。128K 是配置上限。
+| Structured JSON peak | Hermes · 64K context | Configured context limit |
+| :--- | :--- | :--- |
+| **97.2 tok/s** | **65.7–72.0 tok/s** | **128K** |
+| Historical recorded peak | 20 tools · 99.9% prompt cache hit | 64 GB configuration |
 
-## Decode results by workload · 按任务看解码速度
+Measurements above come from one 24-core M1 Max. See the workload results and evidence below for the measurement conditions.
 
-Historical measurements in tok/s on one M1 Max (64 GB, macOS 27.2.1, High Power Mode). Read each row across.<br />
-下表均为同一台设备的历史记录，单位为 tok/s。请按同一行比较。
+## Community benchmarks
 
-| Workload / 任务 | `llama.cpp` | Stock `Splash 1.8.0-m1` | Turbo + local `uncen-v1` |
+**[v1.8.1-m1-turbo](https://github.com/Audrey-cn/splash-m1-turbo/releases/tag/v1.8.1-m1-turbo)** introduces a repeatable public benchmark workflow using the existing v1.8.0 native engine.
+
+1. Run the [JSON64 benchmark](dev/benchmarks/json_array/README.md) on your Mac.
+2. Export a [validated, privacy-safe summary](dev/benchmarks/submission.md).
+3. Share the reviewed summary in [Community Benchmark Submissions #10](https://github.com/Audrey-cn/splash-m1-turbo/issues/10).
+
+See the [comparison and leaderboard rules](dev/benchmarks/leaderboard.md). Results are reviewed before they qualify for ranking. Reports from other Apple Silicon configurations, including devices that cannot complete the reference profile, are welcome in [compatibility issue #4](https://github.com/Audrey-cn/splash-m1-turbo/issues/4).
+
+## Decode results by workload
+
+Historical measurements in tok/s on one M1 Max (64 GB, macOS 27.2.1, High Power Mode).
+
+| Workload | `llama.cpp` | Stock `Splash 1.8.0-m1` | Turbo + local `uncen-v1` |
 |---|---:|---:|---:|
-| Structured JSON / 结构化输出 | ~29 | ~58 | **97.2** |
-| Hermes 64K / 20 tools · 20 工具（Turbo 缓存命中 99.9%） | ~26 | — | **65.7–72.0** |
-| Async Python / 异步代码 | ~30 | ~42 | 68.4 |
-| Chinese technical analysis / 中文技术分析 | ~28 | ~34 | 54.0–61.8 |
-| Chinese dialogue / 中文文学对白 | ~26 | ~22–27 | 33.3–42.9 |
+| Structured JSON | ~29 | ~58 | **97.2** |
+| Hermes 64K / 20 tools (Turbo cache hit 99.9%) | ~26 | — | **65.7–72.0** |
+| Async Python | ~30 | ~42 | 68.4 |
+| Chinese technical analysis | ~28 | ~34 | 54.0–61.8 |
+| Chinese dialogue | ~26 | ~22–27 | 33.3–42.9 |
 
-- **Scope / 口径** · `llama.cpp` used UD-Q5_K_XL + Heretic v2 LoRA + MTP. Turbo used 4.594 bpw MLX with vision, NVFP4 KV and a locally distilled DFlash2 draft. These configurations differ in weights and speculation. The documented stock 47.1 tok/s run used **13.7K** warm context.<br />
-  两套方案的量化、权重和推测解码配置都不同，差值无法单独归因于引擎。原版 Splash 的 47.1 tok/s 来自 **13.7K** 热缓存，故 64K 一栏留空。
-- **Evidence / 证据** · [Original table](https://github.com/Audrey-cn/splash-m1-turbo/blob/8e7d823e740f9740bf9c8820819e3707b3b3d420/README.md#L20-L33) · [Original run notes](https://github.com/Audrey-cn/splash-m1-turbo/blob/8e7d823e740f9740bf9c8820819e3707b3b3d420/M1_MAX_TURBO_GUIDE.md#L9-L35). Exact prompts, per-run logs, cache state for each baseline and the local draft checkpoint are unavailable here. Independent reproduction is pending.<br />
-  公开记录保留了汇总数字，缺少完整输入、逐次日志、各基线缓存状态和本地草稿权重。下方命令可用于新测量，历史数字尚待独立复现。
+- **Scope:** `llama.cpp` used UD-Q5_K_XL + Heretic v2 LoRA + MTP. Turbo used 4.594 bpw MLX with vision, NVFP4 KV and a locally distilled DFlash2 draft. The weights, quantization and speculation differ, so the gains cannot be attributed to the engine alone. The documented stock 47.1 tok/s run used 13.7K warm context, leaving the 64K stock result unavailable.
+- **Evidence:** [Original table](https://github.com/Audrey-cn/splash-m1-turbo/blob/8e7d823e740f9740bf9c8820819e3707b3b3d420/README.md#L20-L33) · [Original run notes](https://github.com/Audrey-cn/splash-m1-turbo/blob/8e7d823e740f9740bf9c8820819e3707b3b3d420/M1_MAX_TURBO_GUIDE.md#L9-L35). Exact prompts, per-run logs, baseline cache states and the local draft checkpoint are unavailable. Independent reproduction of these historical numbers is pending.
 
-## Apple7 tile sizes · 为什么只把 `down` 扩至 4 行
+## Apple7 tile optimization
 
-This fork builds on [incoai/splash](https://github.com/incoai/splash) and [paperniuk/splash](https://github.com/paperniuk/splash) (`apple7-m1-1.8.0`). The [engineering log](./M1_MAX_TURBO_GUIDE.md#3-apple7-tile-experiment) traces the upstream ports and this fork’s Apple7 experiment.
+This fork builds on [incoai/splash](https://github.com/incoai/splash) and [paperniuk/splash](https://github.com/paperniuk/splash) (`apple7-m1-1.8.0`). The [engineering log](M1_MAX_TURBO_GUIDE.md#3-apple7-tile-experiment) traces the upstream ports and the Apple7 experiment.
 
-| Apple7 MoE experiment / 对照 | Observed elapsed time / 记录耗时 |
+| Apple7 MoE experiment | Observed elapsed time |
 |---|---|
-| [Tried 4 rows for both paths / 两路均扩至 4 行](https://github.com/Audrey-cn/splash-m1-turbo/commit/e6b8a7120c88bdc3101ddfabba17a36def4628a0) | `gate_up` slowed / 变慢，23.93 → 26.07 ms |
-| [Kept 4 rows for `down` only / 只保留 `down` 的 4 行](https://github.com/Audrey-cn/splash-m1-turbo/commit/b1d358485b494c281d4222af3bac89adc61d1e00) | `down` −12.1%, whole decode cycle / 完整解码周期 83.08 → 76.92 ms (−7.4%) |
+| [4 rows for both paths](https://github.com/Audrey-cn/splash-m1-turbo/commit/e6b8a7120c88bdc3101ddfabba17a36def4628a0) | `gate_up` slowed, 23.93 → 26.07 ms |
+| [4 rows for `down` only](https://github.com/Audrey-cn/splash-m1-turbo/commit/b1d358485b494c281d4222af3bac89adc61d1e00) | `down` −12.1%, complete decode cycle 83.08 → 76.92 ms (−7.4%) |
 
-The **optional ANE mixer** handles eligible **prefill** projections. In a separate 22.1K cold-prompt test, time to first token fell from 80.84 s to 74.20 s.<br />
-**ANE Mixer 默认关闭**，按需分担预填充。22.1K 冷提示词实验测的是首 token 等待时间，和上表的持续解码速度分开看。
+The optional **ANE mixer** handles eligible prefill projections and is off by default. In a separate 22.1K cold-prompt experiment, time to first token fell from 80.84 s to 74.20 s.
 
-## Quick start · 从源码启动
+## Quick start
 
-Use an Apple Silicon Mac with macOS 26.4+, Xcode with the Metal 4 toolchain and Python 3.12–3.14. Replace both `/path/to/…` entries with [local model directories](./docs/models.md#local-model-files). The launcher builds on first use. Dependency setup may need network access even with `--offline`.<br />
-在 Apple Silicon Mac 上准备 macOS 26.4+、Xcode 和 Metal 4 工具链、Python 3.12–3.14。将示例中的两个路径换成本地主模型和兼容的 DFlash2 草稿目录。首次运行会构建引擎并安装依赖，`--offline` 适用于模型获取。下方示例只监听本机。
+Use an Apple Silicon Mac with macOS 26.4+, Xcode with the Metal 4 toolchain and Python 3.12–3.14. Replace both example paths with [local model directories](docs/models.md#local-model-files). The launcher builds on first use. Dependency setup may require network access even with `--offline`. The examples listen only on loopback.
 
 ```zsh
 git clone -b m1-turbo https://github.com/Audrey-cn/splash-m1-turbo.git
 cd splash-m1-turbo
 ```
 
-### 64 GB · 128K limit, optional ANE mixer enabled / 开启可选的预填充协同
+### 64 GB · 128K limit, optional ANE mixer enabled
 
 ```zsh
 export SPLASH_ANE_MIXER=1
@@ -72,7 +78,7 @@ export SPLASH_ANE_MIXER_SPLIT=0
   --thinking-token-budget 2048 --activations auto
 ```
 
-### 32 GB · Try expert streaming and a shorter context / 可尝试专家流式加载和较短上下文
+### 32 GB · Expert streaming and a shorter context
 
 ```zsh
 export SPLASH_ANE_MIXER=0
@@ -89,14 +95,12 @@ export SPLASH_ANE_MIXER=0
   --thinking-token-budget 2048 --activations auto
 ```
 
-If memory is tight, try `--language-only` to skip vision. Memory fit and speed on other configurations remain unverified.<br />
-内存紧张且只用文本时可加 `--language-only`。32 GB 方案和其他芯片的表现需要在目标机器上验证。
+If memory is tight and only text is needed, try `--language-only`. Memory fit and speed for the 32 GB profile and other chips still need validation on the target device.
 
-After startup, [send a local request and inspect `timings`](./M1_MAX_TURBO_GUIDE.md#6-measure-a-new-request).<br />
-启动后可[发送一条本地请求并核对计时字段](./M1_MAX_TURBO_GUIDE.md#6-measure-a-new-request)。
+After startup, [send a local request and inspect the timing fields](M1_MAX_TURBO_GUIDE.md#6-measure-a-new-request).
 
-## Artifacts and license · 产物与许可
+## Downloads and license
 
-- [Prebuilt v1.8.0-m1-turbo](https://github.com/Audrey-cn/splash-m1-turbo/releases/tag/v1.8.0-m1-turbo) supplies engine files for a packaged install. The [source launcher](./install/launcher.py) uses `build/splash`. 预编译包提供引擎文件，模型权重需另备。
-- [MLX distillation code](./dev/tools/dflash2_distill/train_dflash2.py) requires local paths, corpus and captured traces. 自蒸馏脚本需要调整本地路径并准备语料与采集数据，未附 `uncen-v1` 权重。
-- [License / 许可证](./LICENSE)
+- [Latest release](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) includes the prebuilt Apple Silicon engine and benchmark tooling in the source archives. Model weights are separate. The [source launcher](install/launcher.py) uses `build/splash`.
+- [MLX distillation code](dev/tools/dflash2_distill/train_dflash2.py) requires local paths, corpus and captured traces. The `uncen-v1` checkpoint is unavailable.
+- [Full documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
