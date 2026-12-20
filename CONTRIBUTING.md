@@ -13,13 +13,14 @@ checks you ran and flag anything you could not test.
 
 ## Choose the right checks
 
-For benchmark tooling, run these two suites from the repository root with
-Python 3.12 (use your local interpreter name). They use local sockets and
-subprocesses to test comparison logic and serving fixtures without downloading
-weights or running inference.
+For benchmark tooling, run these suites from the repository root with Python
+3.12. Install the pinned JSON Schema validator in a local environment. The
+checks operate on fixtures without downloading weights or running inference.
 
 ```sh
-python3.12 -B -m unittest dev.tests.tools.test_abba dev.tests.tools.test_serving_benchmark
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -c install/requirements.txt jsonschema
+.venv/bin/python -B -m unittest dev.tests.tools.test_abba dev.tests.tools.test_serving_benchmark dev.tests.tools.test_json64_benchmark dev.tests.tools.test_benchmark_submission dev.tests.tools.test_community_leaderboard
 ```
 
 - On a supported Apple Silicon Mac with the Metal toolchain, `make check`
@@ -32,6 +33,24 @@ python3.12 -B -m unittest dev.tests.tools.test_abba dev.tests.tools.test_serving
 
 [The documentation](docs/README.md) covers building from source, configuration,
 the API, the models Splash loads, its internals and the test suite.
+
+## Contribute a benchmark result
+
+- Follow the [pinned JSON64 recipe](dev/benchmarks/json_array/README.md)
+  on a compatible Apple Silicon Mac. The structured-output recipe is the
+  first leaderboard workload. Keep plain-request results distinct.
+- Export and validate the [submission summary](dev/benchmarks/submission.md).
+  Inspect the JSON locally before deciding to share it. Keep raw run
+  directories, process logs, local device identifiers and model paths private.
+- In the designated community benchmark issue, attach only the reviewed JSON
+  summary and include the public Mac configuration, workload and whether you
+  consent to GitHub username credit. A successful upload is a submission for
+  review. The [leaderboard rules](dev/benchmarks/leaderboard.md) explain when
+  a result becomes eligible and how corrections and withdrawals work.
+- Compatibility reports are welcome even when a device cannot complete the
+  reference profile. Describe the public configuration, the attempted profile
+  and the limitation in the compatibility issue. Such reports help establish
+  the supported hardware range and are kept outside the ranking.
 
 ## Engineering rules
 

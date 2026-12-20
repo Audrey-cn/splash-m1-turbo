@@ -6,7 +6,7 @@
 **在 M1 Max 上优化 Qwen4-35B-A3B 的本地推理**
 
 [![Release](https://img.shields.io/github/v/release/Audrey-cn/splash-m1-turbo?color=brightgreen&label=Release)](https://github.com/Audrey-cn/splash-m1-turbo/releases)
-[Engineering log / 工程记录](./M1_MAX_TURBO_GUIDE.md) · [New measurement / 复测方法](./M1_MAX_TURBO_GUIDE.md#6-measure-a-new-request) · [Releases / 下载](https://github.com/Audrey-cn/splash-m1-turbo/releases)
+[Engineering log / 工程记录](./M1_MAX_TURBO_GUIDE.md) · [New measurement / 复测方法](./M1_MAX_TURBO_GUIDE.md#6-measure-a-new-request) · [Community benchmarks / 社区共测](./CONTRIBUTING.md#contribute-a-benchmark-result) · [Releases / 下载](https://github.com/Audrey-cn/splash-m1-turbo/releases)
 
 </div>
 

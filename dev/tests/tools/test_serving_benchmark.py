@@ -1051,6 +1051,172 @@ class CheckTests(unittest.TestCase):
         problems, _ = check.compare(list(ttft_rounds("ttftslow", 1.2)))
         self.assertIn("ttft_n2_ttft_ms: fail", problems)
 
+    def strict_rounds(self, name, changes=None, builds="abba"):
+        runs = []
+        for i, build in enumerate(builds):
+            meta = {
+                "build_id": build,
+                "machine": "mini",
+                "machine_evidence": {
+                    "machine_id": "a" * 64,
+                    "os_build": "26B131",
+                    "power_source": "AC",
+                    "power_settings": ["powermode 1"],
+                },
+                "model": "model-A",
+                "revision": "1",
+                "draft": "draft-A",
+                "installed_identity": {
+                    "target": "b" * 64,
+                    "draft": "c" * 64,
+                    "target_revision": "1",
+                    "draft_revision": "3",
+                },
+                "server_args": "--max-context 131072",
+                "initial_cache": "disabled",
+                "workload_options": {"minutes": 15, "order": [2, 0, 1]},
+                "language_only": True,
+                "client_python": "3.12.15",
+                "client_digest": "d" * 64,
+                "runtime_env": {},
+            }
+            if i in (1, 2) and changes:
+                meta.update(changes)
+            meta["machine_evidence_after"] = dict(meta["machine_evidence"])
+            runs.append(self.served(f"{name}{i}", meta=meta))
+        return runs
+
+    def test_strict_compare_detects_the_five_reported_mismatches(self):
+        problems, lines = check.compare(self.strict_rounds("control"), strict=True)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(lines), 3)
+        for field, value in {
+            "machine": "studio",
+            "model": "other-model",
+            "revision": "2",
+            "draft": "other-draft",
+            "server_args": "--max-context 32768",
+        }.items():
+            with self.subTest(field=field):
+                runs = self.strict_rounds(field, {field: value})
+                legacy_problems, legacy_lines = check.compare(runs)
+                self.assertEqual(legacy_problems, [])
+                self.assertEqual(len(legacy_lines), 3)
+                problems, lines = check.compare(runs, strict=True)
+                self.assertIn(f"MISMATCH {field}: A and B differ", problems)
+                self.assertEqual(lines, [])
+
+    def test_strict_requires_machine_and_model_evidence(self):
+        runs = self.strict_rounds("device")
+        for i in (1, 2):
+            runs[i].meta["machine_evidence"]["machine_id"] = "e" * 64
+        problems, lines = check.compare(runs, strict=True)
+        self.assertIn("MISMATCH machine_id: A and B differ", problems)
+        self.assertFalse(lines)
+        old = self.strict_rounds("old")
+        old[0].meta.pop("machine_evidence")
+        old[1].meta.pop("installed_identity")
+        problems, lines = check.compare(old, strict=True)
+        self.assertTrue(any("INSUFFICIENT machine_id" in p for p in problems))
+        self.assertTrue(any("INSUFFICIENT target_contents" in p for p in problems))
+        self.assertFalse(lines)
+
+    def test_strict_declared_difference_is_fixed_build_and_single_option(self):
+        changes = {"server_args": "--max-context 32768"}
+        field = "server_args.--max-context"
+        runs = self.strict_rounds("experiment", changes, builds="aaaa")
+        problems, lines = check.compare(runs, strict=True, difference=field)
+        self.assertEqual(problems, [])
+        self.assertIn("NOTE declared experiment: " + field, lines)
+        runs = self.strict_rounds(
+            "extra",
+            {"server_args": "--max-context 32768 --weights auto"},
+            builds="aaaa",
+        )
+        problems, lines = check.compare(runs, strict=True, difference=field)
+        self.assertIn("MISMATCH server_args: A and B differ", problems)
+        self.assertEqual(lines, [])
+        problems, lines = check.compare(
+            self.strict_rounds("confounded", changes), strict=True, difference=field
+        )
+        self.assertIn(
+            "MISMATCH declared experiment must keep the build fixed", problems
+        )
+        self.assertFalse(lines)
+
+    def test_strict_checks_within_group_and_preserves_noise_check(self):
+        runs = self.strict_rounds("unstable")
+        runs[1].meta["revision"] = "2"
+        problems, lines = check.compare(runs, strict=True)
+        self.assertIn("MISMATCH revision: differs within A or B", problems)
+        self.assertFalse(lines)
+        runs = self.strict_rounds("busy")
+        runs[1].meta["ps"] = [{"rows": [[410, 36.6, 0.2, "WindowServer", False]]}]
+        problems, lines = check.compare(runs, strict=True)
+        self.assertTrue(problems)
+        self.assertFalse(lines)
+        runs = self.strict_rounds("metric")
+        with mock.patch.object(
+            check,
+            "metrics",
+            side_effect=[{"a": [1]}, {"a": [1], "b": [1]}, {"a": [1]}, {"a": [1]}],
+        ):
+            problems, lines = check.compare(runs, strict=True)
+        self.assertIn(
+            "MISMATCH metric sets: the four runs measured different metrics", problems
+        )
+        self.assertFalse(lines)
+
+    def test_strict_cli_and_regression_checks(self):
+        runs = self.strict_rounds("cli", {"revision": "2"})
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            code = check.main(
+                ["compare", *[str(self.directory / r.label) for r in runs], "--strict"]
+            )
+            self.assertEqual(code, 1)
+            self.assertIn("MISMATCH revision", output.getvalue())
+            self.assertNotIn("churn_ttft_s:", output.getvalue())
+        runs = self.strict_rounds("regressed")
+        for i in (1, 2):
+            for row in runs[i].done:
+                row["ttft"] *= 1.2
+        problems, lines = check.compare(runs, strict=True)
+        self.assertIn("churn_ttft_s: fail", problems)
+        self.assertTrue(lines)
+
+    def test_fresh_persistent_cache_directories_are_distinct_but_comparable(self):
+        a = self.directory / "cache-a"
+        b = self.directory / "cache-b"
+        a.mkdir()
+        b.mkdir()
+        self.assertEqual(
+            run.initial_cache(
+                ["--persistent-cache", "--cache-dir", str(a)], self.directory
+            ),
+            "empty",
+        )
+        self.assertEqual(
+            run.initial_cache(
+                ["--persistent-cache", f"--cache-dir={b}"], self.directory
+            ),
+            "empty",
+        )
+        (a / "existing").touch()
+        self.assertIsNone(
+            run.initial_cache(
+                ["--persistent-cache", "--cache-dir", str(a)], self.directory
+            )
+        )
+        runs = self.strict_rounds("fresh")
+        for i, r in enumerate(runs):
+            r.meta["initial_cache"] = "empty"
+            r.meta["server_args"] = (
+                f"--persistent-cache --cache-dir {self.directory / str(i)}"
+            )
+        problems, lines = check.compare(runs, strict=True)
+        self.assertEqual(problems, [])
+        self.assertTrue(lines)
+
 
 class RunTests(unittest.TestCase):
     def test_outputs_resolving_into_models_are_refused(self):

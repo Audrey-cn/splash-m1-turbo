@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "record_kind": "synthetic",
+  "benchmark_type": "json64",
+  "workload": "json64-schema-v1",
+  "workload_sha256": "97641c8322fb68934eb543c37f02099ecdd608c983cd467eda6e6e6429fd9051",
+  "workload_parameters": {
+    "pairs": 5
+  },
+  "engine": {
+    "version": "v1.8.0-m1-turbo",
+    "build_sha256": "226f0e4f2c8e3419886ffcbd4cdfc6e4a57e163a29c831bb08a7011f3c092fcf",
+    "binary_sha256": "cdf30289c3e4089b85607b3113aee639c5f2d2c07bf15525d4b816324eead0c9",
+    "metallib_sha256": "74c83ce49e117f7814ab4b712382fbf54ac65e825ab98c423bece30b1b0424f3",
+    "source_commit": "dddddddddddddddddddddddddddddddddddddddd"
+  },
+  "models": {
+    "target_sha256": "14953f6ae16a5a1c15c79256ca02c9fe676afb141ae21faf8e3e2dd41c79a916",
+    "target_revision": "8f55c0174eea7d6ee46ccaefdc1b59b219800209",
+    "draft_sha256": "c85953eb0e9f2d5239d3911ed42449fb16e4d952ef124fabeaa43def46e0e443",
+    "draft_revision": "c5a9152602aa9af9165e518f1df3aa09688217fe"
+  },
+  "hardware": {
+    "chip": "Apple M1 Max",
+    "gpu_cores": 24,
+    "memory_gib": 64,
+    "macos_version": "27.2.1",
+    "macos_build": "26B131",
+    "power_source": "ac",
+    "power_mode": 1
+  },
+  "settings": {
+    "quantization": "mlx_affine_4bit",
+    "context_tokens": 4096,
+    "kv_format": "nvfp4",
+    "concurrency": 1,
+    "vision": false,
+    "ane_mixer": false,
+    "ane_split": 0,
+    "weights_mode": "auto",
+    "activations": "bf16",
+    "cached_states": "int8",
+    "verify_rows": "all",
+    "persistent_cache": true,
+    "ple_file_cache": "off",
+    "max_memory_bytes": 23622320128,
+    "expert_memory_bytes": 8589934592,
+    "ple_memory_bytes": 1073741824,
+    "cache_limit_bytes": 2147483648,
+    "thinking_token_budget": 2048
+  },
+  "run_status": "incomplete",
+  "run_failure": "incomplete",
+  "trials": [
+    {
+      "trial": 1,
+      "phase": "cold",
+      "observed_cache": "cold",
+      "correctness": "correct",
+      "failure": null,
+      "eligible": true,
+      "prompt_tokens": 30,
+      "cached_tokens": 0,
+      "completion_tokens": 192,
+      "prompt_ms": null,
+      "decode_ms": 3780.0,
+      "decode_tok_s": 50.0,
+      "client_elapsed_ms": 4000.0,
+      "client_ttft_ms": null
+    },
+    {
+      "trial": 2,
+      "phase": "warm",
+      "observed_cache": "warm",
+      "correctness": "incorrect",
+      "failure": "incorrect_output",
+      "eligible": false,
+      "prompt_tokens": 30,
+      "cached_tokens": 15,
+      "completion_tokens": 192,
+      "prompt_ms": null,
+      "decode_ms": 3780.0,
+      "decode_tok_s": 50.0,
+      "client_elapsed_ms": 4000.0,
+      "client_ttft_ms": null
+    }
+  ],
+  "groups": {
+    "cold": {
+      "attempts": 1,
+      "valid": 1,
+      "warmups": 0,
+      "unchecked": 0,
+      "failed_or_unavailable": 0,
+      "median_tok_s": 50.0,
+      "min_tok_s": 50.0,
+      "max_tok_s": 50.0
+    },
+    "warm": {
+      "attempts": 1,
+      "valid": 0,
+      "warmups": 0,
+      "unchecked": 0,
+      "failed_or_unavailable": 1,
+      "median_tok_s": null,
+      "min_tok_s": null,
+      "max_tok_s": null
+    },
+    "unknown": {
+      "attempts": 0,
+      "valid": 0,
+      "warmups": 0,
+      "unchecked": 0,
+      "failed_or_unavailable": 0,
+      "median_tok_s": null,
+      "min_tok_s": null,
+      "max_tok_s": null
+    }
+  },
+  "review": {
+    "public_recipe_verified": true,
+    "thermal_state": "unknown",
+    "local_evidence": {
+      "cold": false,
+      "warm": false
+    },
+    "missing_fields": [],
+    "eligible_groups_for_review": [],
+    "manual_review_required": true
+  }
+}

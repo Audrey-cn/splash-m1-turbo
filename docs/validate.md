@@ -502,6 +502,51 @@ directory.
   per kind of turn) must pass the release check's speed rule
   (`dev/benchmarks/abba.py`).
 
+### Strict comparison
+
+Use the preflight gate when comparing newly collected runs:
+
+```sh
+.venv/bin/python -m dev.benchmarks.serving.check compare RESULTS/A1 RESULTS/B1 RESULTS/B2 RESULTS/A2 --strict
+```
+
+New serving runs record a pseudonymous local Mac identity, OS and power
+configuration at start/end, the requested model/revisions and verified
+installed target/draft content fingerprints, client workload/options and
+code identity, runtime arguments, relevant ANE environment, and initial
+cache state. The identity is derived locally from the Mac's platform UUID;
+the raw UUID is never recorded. Keep the pseudonym in local comparisons and
+exclude it from public submissions.
+
+Strict mode rejects mismatches and insufficient evidence before reporting
+any performance verdict. Both repetitions must have the same configuration
+within their A or B group. Different model locations are harmless when they
+resolve to the same verified file contents and the requested model settings
+match. A persistent cache must start with an explicit fresh directory per
+run; existing/unknown cache contents are insufficient evidence. All four
+runs must measure the same metric set and still pass the existing health,
+noise and ABBA speed checks.
+
+Declare a fixed-build, single-variable experiment explicitly, for example:
+
+```sh
+.venv/bin/python -m dev.benchmarks.serving.check compare RESULTS/A1 RESULTS/B1 RESULTS/B2 RESULTS/A2 --strict --different server_args.--max-context
+```
+
+The experiment may also declare `target`, `revision`, or `draft`. The
+declared setting must actually change, and the remaining settings must match.
+Both groups use the same build for these experiments, so the parameter change
+is isolated. The tool reports the declared field. A build comparison uses two
+different builds with matching configuration.
+
+Older records without the local device identity, verified model evidence or
+other required fields are insufficient in strict mode. The existing
+`compare` invocation without `--strict` remains available for legacy
+analyses. This same-machine gate does not rank different Macs.
+
+Use the [privacy-safe submission exporter](../dev/benchmarks/submission.md)
+to generate and validate a local summary before sharing any benchmark result.
+
 A run measured nothing and is to be repeated when it did not end with `DONE`
 for a reason other than the server's, served a build other than `--build`,
 or, with `--streamed`, did not start with its routed experts streamed. Only a

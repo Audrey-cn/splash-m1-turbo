@@ -1,0 +1,165 @@
+{
+  "id": "qwen4-json64-mlx4-dflash2-streamed-v1",
+  "workload": "json64-v1",
+  "target": {
+    "repository": "mlx-community/Qwen4-35B-A3B-4bit",
+    "revision": "8f55c0174eea7d6ee46ccaefdc1b59b219800209",
+    "license": "apache-2.0",
+    "weights": [
+      {
+        "file": "model-00001-of-00007.safetensors",
+        "bytes": 4840536296,
+        "sha256": "5e92b2bce2d6d16b1109e88368a5a9719742e28a30ff00ebe3d8fa8715ffaa46"
+      },
+      {
+        "file": "model-00002-of-00007.safetensors",
+        "bytes": 5040107375,
+        "sha256": "6394247eb54b945dd0d29cd29fc77a26573575d419c73c8b8075d63b89e89cbd"
+      },
+      {
+        "file": "model-00003-of-00007.safetensors",
+        "bytes": 5309039490,
+        "sha256": "677267e5808516df50aacf7ea9b388156901aac6b70c77a781708c6fe4c421bd"
+      },
+      {
+        "file": "model-00004-of-00007.safetensors",
+        "bytes": 5269865294,
+        "sha256": "cab1e494c925968c31be7502034576f4046c26e71fc23ee6f59a40063317c229"
+      },
+      {
+        "file": "model-00005-of-00007.safetensors",
+        "bytes": 5266925558,
+        "sha256": "cce33105d02b5ce64e8d4d45ddda0e90c760be25c1c683255510d903691ba8c2"
+      },
+      {
+        "file": "model-00006-of-00007.safetensors",
+        "bytes": 5360164735,
+        "sha256": "27fecdee1a97dc43e943c2541e0989b3e23c1c977df691f3a7332986e0ce62bc"
+      },
+      {
+        "file": "model-00007-of-00007.safetensors",
+        "bytes": 1068319037,
+        "sha256": "dc74cdf43a2e5f072801154001fe05b290117a73d8d6def012bfe8b3ade488a3"
+      }
+    ],
+    "metadata": [
+      {
+        "file": "chat_template.jinja",
+        "bytes": 11897,
+        "git_blob_sha1": "b197b4ac286fe3d94b5958305738eb4467f7fd0c"
+      },
+      {
+        "file": "config.json",
+        "bytes": 4765,
+        "git_blob_sha1": "5db7f48126571555a513fc3a2b60a577ca0d0027"
+      },
+      {
+        "file": "generation_config.json",
+        "bytes": 201,
+        "git_blob_sha1": "8fd7f7dbbded6006f8dd45e83fca0bafe48f4a04"
+      },
+      {
+        "file": "merges.txt",
+        "bytes": 3600846,
+        "git_blob_sha1": "082fa0b34cdf962184f3a67d538477c5dc2ee7d8"
+      },
+      {
+        "file": "model.safetensors.index.json",
+        "bytes": 251324,
+        "git_blob_sha1": "2ce82d6978e082662316ee581408b9d5ef6b5077"
+      },
+      {
+        "file": "preprocessor_config.json",
+        "bytes": 348,
+        "git_blob_sha1": "dd2ec73d9ed74b0d90b5db1a4bb0114e8a3ce600"
+      },
+      {
+        "file": "tokenizer.json",
+        "bytes": 13305274,
+        "sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "bytes": 8645,
+        "git_blob_sha1": "3d4cff7c4b6ccdd4b1eecebdd23568b6508997ca"
+      },
+      {
+        "file": "video_preprocessor_config.json",
+        "bytes": 343,
+        "git_blob_sha1": "3fa9225863807683f66050c9e1a39406bc524837"
+      },
+      {
+        "file": "vocab.json",
+        "bytes": 6970804,
+        "git_blob_sha1": "c36b3f76fb349636411f482a284d25df1bf7fdd1"
+      }
+    ]
+  },
+  "draft": {
+    "repository": "incoai/Qwen4-35B-A3B-DFlash2",
+    "revision": "c5a9152602aa9af9165e518f1df3aa09688217fe",
+    "license": "apache-2.0",
+    "weights": [
+      {
+        "file": "model.safetensors",
+        "bytes": 790326328,
+        "sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1"
+      }
+    ],
+    "metadata": [
+      {
+        "file": "config.json",
+        "bytes": 2072,
+        "git_blob_sha1": "b2daeb1fd1a7ba4cd3949be7a999338747fe97ee"
+      }
+    ]
+  },
+  "quantization": "MLX 4-bit target; published BF16 DFlash2 draft",
+  "vision": false,
+  "concurrency": 1,
+  "cache_trials": 5,
+  "min_valid_each": 5,
+  "server_args": [
+    "--max-context",
+    "4096",
+    "--max-memory",
+    "22G",
+    "--weights",
+    "auto",
+    "--kv-format",
+    "nvfp4",
+    "--ple-memory",
+    "1G",
+    "--ple-file-cache",
+    "off",
+    "--expert-memory",
+    "8G",
+    "--persistent-cache",
+    "--activations",
+    "bf16",
+    "--max-concurrent-requests",
+    "1",
+    "--thinking-token-budget",
+    "2048",
+    "--verify-rows",
+    "all",
+    "--cached-states",
+    "int8",
+    "--max-cache-disk",
+    "2G"
+  ],
+  "environment": {
+    "SPLASH_ANE_MIXER": "0",
+    "SPLASH_ANE_MIXER_SPLIT": "0"
+  },
+  "release": {
+    "tag": "v1.8.0-m1-turbo",
+    "commit": "a13a132824fb0dff1784fe70b0a67ebf4bd80287",
+    "asset": "splash-1.8.0-m1-turbo-arm64-macos26.tar.gz",
+    "sha256": "2227d79b45ccd5b787775d1dceaa0b014c35442e5022067c5d29de8c1f44089e",
+    "engine_sha256": "cdf30289c3e4089b85607b3113aee639c5f2d2c07bf15525d4b816324eead0c9",
+    "metallib_sha256": "74c83ce49e117f7814ab4b712382fbf54ac65e825ab98c423bece30b1b0424f3",
+    "build_id": "src-226f0e4f2c8e3419886ffcbd4cdfc6e4a57e163a29c831bb08a7011f3c092fcf"
+  },
+  "request_sha256": "089e0a30eb9fa82c8e5f1cb2dd69119f99ae1f0b96f6b921a698e308f30c49b4"
+}
