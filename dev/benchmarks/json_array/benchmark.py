@@ -18,6 +18,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TREE = HERE.parents[2]
+if not __package__:
+    sys.path.insert(0, str(TREE))
+
+from dev.benchmarks.comparability import machine_identity  # noqa: E402
+
 API_KEY = "splash-json64-local"
 EXPECTED = list(range(1, 65))
 
@@ -233,6 +238,7 @@ def host_info():
         reverse=True,
     )
     return {
+        "machine_id": machine_identity(),
         "model": cpu.get("machine_model"),
         "chip": cpu.get("chip_type"),
         "memory": cpu.get("physical_memory"),

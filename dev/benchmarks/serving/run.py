@@ -52,6 +52,7 @@ import threading
 import time
 from pathlib import Path
 
+from dev.benchmarks.comparability import canonical_digest, local_environment
 from dev.benchmarks.serving import clients
 
 # The test Macs, and any other (a release gate runner).
@@ -448,6 +449,100 @@ def install(args, out: Path) -> str:
     return done.stdout.strip().splitlines()[-1]
 
 
+def installed_identity(tree: Path, root: str):
+    """Ask the measured tree to verify its assembly, without reading weights again."""
+    if not (Path(root) / "model.json").is_file():
+        return None
+    script = (
+        "import json,sys; from pathlib import Path; from install import assembly; "
+        "print(json.dumps(assembly.verify(Path(sys.argv[1]))))"
+    )
+    try:
+        verified = subprocess.run(
+            [str(tree / ".venv/bin/python"), "-c", script, root],
+            cwd=tree,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        manifest = json.loads(verified.stdout)
+        files = {
+            name: {"bytes": entry["bytes"], "digest": entry["digest"]}
+            for name, entry in manifest["files"].items()
+        }
+        draft = {
+            name: entry for name, entry in files.items() if name.startswith("draft/")
+        }
+        target = {
+            name: entry
+            for name, entry in files.items()
+            if not name.startswith("draft/")
+        }
+        if not target or not draft:
+            return None
+        return {
+            "target": canonical_digest(
+                {
+                    "files": target,
+                    "format": manifest["target_format"],
+                    "vision": manifest["vision_format"],
+                }
+            ),
+            "draft": canonical_digest(draft),
+            "target_revision": manifest["sources"]["target"]["revision"],
+            "draft_revision": manifest["sources"]["draft"]["revision"],
+        }
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None
+
+
+def workload_options(args):
+    """Record only the client settings actually used by the selected scenario."""
+    options = {"request_seconds": args.request_seconds}
+    if args.scenario == "churn":
+        options.update(
+            minutes=args.minutes,
+            order=args.order_list,
+            base=args.environment.get("CHURN_BASE", clients.CHURN_DEFAULT_BASE),
+            step=args.environment.get("CHURN_STEP", clients.CHURN_DEFAULT_STEP),
+        )
+    elif args.scenario == "ttft":
+        options.update(levels=args.levels, rounds=args.rounds)
+    elif args.scenario == "serve1":
+        options.update(sizes=args.size_list, samples=args.samples)
+    elif args.scenario == "warm":
+        options.update(sizes=args.size_list, trial=args.trial)
+    else:
+        options.update(args.conversation_options)
+    return options
+
+
+def initial_cache(server_args, tree: Path):
+    """Only a proven empty persistent cache is a comparable starting state."""
+    if "--persistent-cache" not in server_args:
+        return "disabled"
+    location = None
+    for index, token in enumerate(server_args):
+        if token == "--cache-dir" and index + 1 < len(server_args):
+            location = server_args[index + 1]
+        elif token.startswith("--cache-dir="):
+            location = token.split("=", 1)[1]
+    if not location:
+        return None
+    path = Path(location).expanduser()
+    if not path.is_absolute():
+        path = tree / path
+    try:
+        return (
+            "empty"
+            if not path.exists() or (path.is_dir() and not any(path.iterdir()))
+            else None
+        )
+    except OSError:
+        return None
+
+
 def first_start(starts: Path, binary_sha256: str) -> bool:
     """Whether this binary had not started on this machine before; marks it
     started."""
@@ -643,6 +738,21 @@ def main(argv=None) -> int:
         if args.scenario in ("agent", "edit")
         else None,
         "client_python": sys.version.split()[0],
+        "client_digest": sha256(Path(clients.__file__)),
+        "machine_evidence": local_environment(),
+        "language_only": args.language_only,
+        "workload_options": workload_options(args),
+        "runtime_env": {
+            key: os.environ.get(key)
+            for key in (
+                "SPLASH_ANE_MIXER",
+                "SPLASH_ANE_MIXER_DEBUG",
+                "SPLASH_ANE_MIXER_MIN_ROWS",
+                "SPLASH_ANE_MIXER_SPLIT",
+                "SPLASH_ANE_SPIN_WAIT",
+                "SPLASH_CRASH_TRACE",
+            )
+        },
         "tools_root": str(Path(__file__).resolve().parents[3]),
         "started": time.time(),
     }
@@ -661,6 +771,7 @@ def main(argv=None) -> int:
         meta["build_id"] = tree_build_id(tree)
         root = install(args, out)
         meta["model_root"] = root
+        meta["installed_identity"] = installed_identity(tree, root)
         meta["host_at_start"] = host_memory()
         meta["first_start"] = first_start(starts, meta["binary_sha256"])
         if args.gpu_idle_percent is not None:
@@ -677,6 +788,7 @@ def main(argv=None) -> int:
 
             threading.Thread(target=sample_idle, daemon=True).start()
         server_args = shlex.split(args.server_args)
+        meta["initial_cache"] = initial_cache(server_args, tree)
         parts = meta["parts"] = []
         levels = args.levels if args.scenario == "ttft" else [None]
         for index, level in enumerate(levels):
@@ -821,6 +933,7 @@ def main(argv=None) -> int:
         stop_idle.set()
         meta["ps"] = snapshots
         meta["pids"] = sorted(ours)
+        meta["machine_evidence_after"] = local_environment()
         meta["host_at_end"] = host_memory()
         if idle:
             with (out / f"{args.label}.idle.jsonl").open("w") as samples:

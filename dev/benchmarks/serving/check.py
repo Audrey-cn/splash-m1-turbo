@@ -3,7 +3,7 @@ compared on four runs in ABBA order.
 
     python3 -m dev.benchmarks.serving.check run RUN_DIR LABEL \\
         [--minutes N] [--streamed] [--build BUILD_ID]
-    python3 -m dev.benchmarks.serving.check compare A1 B1 B2 A2
+    python3 -m dev.benchmarks.serving.check compare A1 B1 B2 A2 --strict
 
 `run` prints a FAIL line per failure, an INVALID line per reason the run
 measured nothing (repeat it) and a NOTE line per readout, and exits 1 on any
@@ -11,16 +11,20 @@ FAIL or INVALID. `compare` takes each run as RUN_DIR/LABEL, baseline build A
 first and last, checks each on its own and that its machine was quiet
 (not_quiet), then compares their per-request metrics by
 abba.compare_samples, and exits 1 unless every metric passes.
+`--strict` requires matching local provenance and settings before timing.
+`--different` declares one intentional, fixed-build experiment.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 from pathlib import Path
 
 from dev.benchmarks import abba
+from dev.benchmarks.comparability import compare_fields, sha256_evidence
 from dev.benchmarks.serving import clients
 from dev.benchmarks.serving.run import IDLE_SAMPLE_SECONDS, SERVER_FAILURES
 
@@ -718,12 +722,143 @@ def metrics(run: Run) -> dict[str, list[float]]:
     return found
 
 
-def compare(runs: list[Run]) -> tuple[list[str], list[str]]:
+def experiment_fields(difference):
+    if difference is None:
+        return ()
+    if difference == "target":
+        return ("model", "revision", "target_contents")
+    if difference == "revision":
+        return ("revision", "target_contents")
+    if difference == "draft":
+        return ("draft", "draft_contents")
+    if (
+        difference.startswith("server_args.--")
+        and difference != "server_args.--cache-dir"
+    ):
+        return (difference,)
+    raise ValueError("declare target, revision, draft, or server_args.--OPTION")
+
+
+def normalized_arguments(raw, cache, difference):
+    if not isinstance(raw, str):
+        return None, None
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        return None, None
+    if cache == "empty" and "--cache-dir" in tokens:
+        index = tokens.index("--cache-dir")
+        if index + 1 < len(tokens):
+            tokens[index + 1] = "<fresh-cache>"
+    elif cache == "empty":
+        tokens = [
+            "--cache-dir=<fresh-cache>" if token.startswith("--cache-dir=") else token
+            for token in tokens
+        ]
+    if not difference or not difference.startswith("server_args."):
+        return tokens, None
+    flag = difference.removeprefix("server_args.")
+    remainder, values = [], []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == flag:
+            end = index + 1
+            if end < len(tokens) and not tokens[end].startswith("--"):
+                end += 1
+            values.append(tokens[index:end])
+            index = end
+        elif token.startswith(flag + "="):
+            values.append([token])
+            index += 1
+        else:
+            remainder.append(token)
+            index += 1
+    # Repeating the same option is ambiguous about its effective value.
+    return remainder, values if len(values) <= 1 else None
+
+
+def strict_fields(run, difference):
+    meta = run.meta
+    host = meta.get("machine_evidence")
+    if not isinstance(host, dict):
+        host = {}
+    installed = meta.get("installed_identity")
+    if not isinstance(installed, dict):
+        installed = {}
+    cache = meta.get("initial_cache")
+    args, changed = normalized_arguments(meta.get("server_args"), cache, difference)
+    fields = {
+        "machine": meta.get("machine") or None,
+        "machine_id": sha256_evidence(host.get("machine_id")),
+        "os_build": host.get("os_build") or None,
+        "power_source": host.get("power_source") or None,
+        "power_settings": host.get("power_settings") or None,
+        "model": meta.get("model") or None,
+        "revision": {
+            "requested": meta["revision"],
+            "resolved": installed.get("target_revision"),
+        }
+        if "revision" in meta and installed.get("target")
+        else None,
+        "draft": {
+            "requested": meta["draft"],
+            "resolved": installed.get("draft_revision"),
+        }
+        if "draft" in meta and installed.get("draft")
+        else None,
+        "target_contents": sha256_evidence(installed.get("target")),
+        "draft_contents": sha256_evidence(installed.get("draft")),
+        "server_args": args,
+        "initial_cache": cache,
+        "scenario": meta.get("scenario"),
+        "workload_options": meta.get("workload_options"),
+        "language_only": meta.get("language_only"),
+        "client_python": meta.get("client_python"),
+        "client_digest": sha256_evidence(meta.get("client_digest")),
+        "runtime_env": meta.get("runtime_env"),
+    }
+    if difference and difference.startswith("server_args."):
+        fields[difference] = changed
+    return fields
+
+
+def compare(
+    runs: list[Run], *, strict=False, difference=None
+) -> tuple[list[str], list[str]]:
     """Two builds on four runs in ABBA order: each run must pass its own
     check on a quiet machine, the two A runs and the two B runs must each
     be one build, the builds two, and every metric the four share must pass
     abba.compare. Returns the problems and one line per metric."""
     problems, lines = [], []
+    if strict:
+        try:
+            permitted = experiment_fields(difference)
+        except ValueError as error:
+            return [str(error)], []
+        evidence, changed = compare_fields(
+            [strict_fields(run, difference) for run in runs],
+            [run.label for run in runs],
+            ((0, 3), (1, 2)),
+            permitted,
+        )
+        for run in runs:
+            before = run.meta.get("machine_evidence")
+            after = run.meta.get("machine_evidence_after")
+            if not isinstance(before, dict) or not isinstance(after, dict):
+                evidence.append(
+                    f"INSUFFICIENT {run.label}: starting and ending machine evidence"
+                )
+            elif before != after:
+                evidence.append(
+                    f"MISMATCH {run.label}: machine, OS or power changed during run"
+                )
+        if evidence:
+            return evidence, []
+        if changed:
+            lines.append("NOTE declared experiment: " + ", ".join(changed))
+    elif difference:
+        return ["--different requires --strict"], []
     for run in runs:
         checked = check_run(run)
         problems += [
@@ -731,12 +866,20 @@ def compare(runs: list[Run]) -> tuple[list[str], list[str]]:
             for reason in checked["invalid"] + checked["failures"] + not_quiet(run)
         ]
     a1, b1, b2, a2 = (run.build for run in runs)
-    if a1 != a2 or b1 != b2:
+    if strict and any(not build for build in (a1, b1, b2, a2)):
+        problems.append("INSUFFICIENT build identity")
+    elif a1 != a2 or b1 != b2:
         problems.append(f"the rounds are not A B B A of two builds: {[a1, b1, b2, a2]}")
-    elif a1 == b1:
+    elif strict and difference and a1 != b1:
+        problems.append("MISMATCH declared experiment must keep the build fixed")
+    elif a1 == b1 and not difference:
         problems.append(f"both builds are {a1}")
+    if strict and problems:
+        return problems, []
     rounds = [metrics(run) for run in runs]
     shared = sorted(set.intersection(*(set(r) for r in rounds)))
+    if strict and any(set(round_) != set(shared) for round_ in rounds):
+        return ["MISMATCH metric sets: the four runs measured different metrics"], []
     if not shared:
         problems.append("the four runs share no metric")
     for name in shared:
@@ -764,6 +907,16 @@ def parse_args(argv=None):
     two.add_argument(
         "runs", type=Path, nargs=4, metavar="RUN", help="RUN_DIR/LABEL, as A1 B1 B2 A2"
     )
+    two.add_argument(
+        "--strict",
+        action="store_true",
+        help="refuse incompatible or insufficient records before timing",
+    )
+    two.add_argument(
+        "--different",
+        metavar="FIELD",
+        help="declare one fixed-build experiment (requires --strict)",
+    )
     return parser.parse_args(argv)
 
 
@@ -782,7 +935,11 @@ def main(argv=None) -> int:
         bad = result["invalid"] or result["failures"]
         print("check: " + ("FAIL" if bad else "PASS"))
         return 1 if bad else 0
-    problems, lines = compare([Run(path.parent, path.name) for path in args.runs])
+    problems, lines = compare(
+        [Run(path.parent, path.name) for path in args.runs],
+        strict=args.strict,
+        difference=args.different,
+    )
     for line in lines:
         print(line)
     for problem in problems:

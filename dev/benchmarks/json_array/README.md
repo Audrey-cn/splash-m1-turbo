@@ -102,6 +102,24 @@ Recalculate the summary independently:
 python3.12 dev/benchmarks/json_array/benchmark.py summarize /path/to/new-local-json64-run/attempts.jsonl
 ```
 
+### Compare the eligibility of two local runs
+
+```sh
+.venv/bin/python -m dev.benchmarks.json_array.comparison RUN_A RUN_B --group-a cold --group-b cold
+.venv/bin/python -m dev.benchmarks.json_array.comparison RUN_A RUN_B --group-a warm --group-b warm
+```
+
+The gate rechecks the actual saved responses, model and engine provenance,
+request/workload identity, launch settings, local Mac/OS/power evidence,
+separate cache directories, observed prompt-cache counts and completion
+token counts. Both groups need at least five valid samples. It emits
+`MISMATCH` or `INSUFFICIENT` and returns 1 when a comparison cannot be
+admitted. A passing gate means the recorded configuration and samples are
+comparable on the same Mac; a timing verdict requires a controlled performance
+analysis. Earlier runs that did not record the local device pseudonym remain
+insufficient for this same-machine check. Keep that pseudonym in local
+records, outside public results.
+
 ## Structured-output comparison (separate workload)
 
 Some models wrap the answer in Markdown fences even with the exact instruction

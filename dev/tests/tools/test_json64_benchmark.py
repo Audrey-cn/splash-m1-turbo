@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dev.benchmarks.json_array import benchmark
+from dev.benchmarks.json_array import benchmark, comparison
 
 
 class Json64BenchmarkTests(unittest.TestCase):
@@ -179,6 +179,112 @@ class Json64BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["incorrect_or_failed"], 2)
         self.assertEqual(result["uncached_repeats"], 1)
         self.assertFalse(benchmark.summarize(rows[1:])["sample_requirement_met"])
+
+
+class Json64ComparisonTests(unittest.TestCase):
+    def fixture(self):
+        profile = benchmark.read_json(benchmark.HERE / "profile.schema.json")
+        request = benchmark.read_json(benchmark.HERE / "request.schema.json")
+        host = {
+            "machine_id": "a" * 64,
+            "model": "MacBookPro18,2",
+            "chip": "Apple M1 Max",
+            "memory": "64 GB",
+            "gpu": [{"cores": 24}],
+            "macos": "27.2.1",
+            "power_source": "AC",
+            "power_mode": ["powermode 1"],
+            "python": "3.12.15",
+            "memory_pressure": "1",
+        }
+        run = {
+            "profile": profile,
+            "request": request,
+            "request_sha256": profile["request_sha256"],
+            "requested_pairs": 5,
+            "host_before": host.copy(),
+            "host_after": host.copy(),
+            "server_source_matches_release": True,
+            "engine_sha256": profile["release"]["engine_sha256"],
+            "metallib_sha256": profile["release"]["metallib_sha256"],
+            "trial_records": [
+                {
+                    "trial": i,
+                    "cache": f"cache-{i}",
+                    "host_before": host.copy(),
+                    "server_exit": 0,
+                    "build_id": profile["release"]["build_id"],
+                    "thermal_state": "nominal",
+                }
+                for i in range(1, 6)
+            ],
+        }
+        for role in ("target", "draft"):
+            run[f"{role}_verified"] = {
+                "weights": copy.deepcopy(profile[role]["weights"]),
+                "metadata": [
+                    {"file": entry["file"], "sha256": "b" * 64}
+                    for entry in profile[role]["metadata"]
+                ],
+            }
+        attempts = []
+        for i in range(1, 6):
+            for phase in ("cold", "warm"):
+                response = benchmark.read_json(
+                    benchmark.HERE / "fixtures" / "pass.json"
+                )
+                response["timings"]["cache_n"] = 0 if phase == "cold" else 15
+                attempts.append(
+                    {
+                        "trial": i,
+                        "phase": phase,
+                        "cache_dir": f"cache-{i}",
+                        "response": response,
+                    }
+                )
+        return run, attempts
+
+    def test_same_profile_and_cache_class_pass(self):
+        a, ar = self.fixture()
+        b, br = self.fixture()
+        for phase in ("cold", "warm"):
+            result = comparison.compare(a, ar, phase, b, br, phase)
+            self.assertTrue(result["comparable"], result["problems"])
+            self.assertEqual(result["valid_samples"], {"A": 5, "B": 5})
+
+    def test_old_device_record_and_different_cache_are_refused(self):
+        a, ar = self.fixture()
+        b, br = self.fixture()
+        result = comparison.compare(a, ar, "cold", b, br, "warm")
+        self.assertIn("MISMATCH cache_group: A and B differ", result["problems"])
+        b["host_before"].pop("machine_id")
+        result = comparison.compare(a, ar, "cold", b, br, "cold")
+        self.assertFalse(result["comparable"])
+        self.assertTrue(any("INSUFFICIENT machine_id" in p for p in result["problems"]))
+
+    def test_bad_answer_and_mismatched_verified_model_are_refused(self):
+        a, ar = self.fixture()
+        b, br = self.fixture()
+        br[0]["response"] = benchmark.read_json(
+            benchmark.HERE / "fixtures" / "fenced.json"
+        )
+        result = comparison.compare(a, ar, "cold", b, br, "cold")
+        self.assertFalse(result["comparable"])
+        self.assertEqual(result["valid_samples"]["B"], 4)
+        b["target_verified"]["weights"][0]["sha256"] = "f" * 64
+        result = comparison.compare(a, ar, "cold", b, br, "cold")
+        self.assertTrue(any("verified weights differ" in p for p in result["problems"]))
+
+    def test_request_and_workload_changes_are_refused(self):
+        a, ar = self.fixture()
+        b, br = self.fixture()
+        b["profile"] = benchmark.read_json(benchmark.HERE / "profile.json")
+        b["request"] = benchmark.read_json(benchmark.HERE / "request.json")
+        b["request_sha256"] = b["profile"]["request_sha256"]
+        result = comparison.compare(a, ar, "cold", b, br, "cold")
+        self.assertFalse(result["comparable"])
+        self.assertIn("MISMATCH workload: A and B differ", result["problems"])
+        self.assertIn("MISMATCH request_sha256: A and B differ", result["problems"])
 
 
 if __name__ == "__main__":
