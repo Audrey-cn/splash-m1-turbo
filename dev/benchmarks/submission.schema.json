@@ -1,0 +1,970 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Splash Benchmark Submission v1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "benchmark_type": {
+      "enum": [
+        "json64",
+        "serving"
+      ]
+    },
+    "workload": {
+      "enum": [
+        "json64-v1",
+        "json64-schema-v1",
+        "serving-churn",
+        "serving-ttft",
+        "serving-serve1",
+        "serving-warm",
+        "serving-agent",
+        "serving-edit",
+        null
+      ]
+    },
+    "workload_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "engine": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^v[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}(?:-m1(?:-turbo)?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "build_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "binary_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "metallib_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_commit": {
+          "$ref": "#/$defs/revision"
+        }
+      },
+      "required": [
+        "version",
+        "build_sha256",
+        "binary_sha256",
+        "metallib_sha256",
+        "source_commit"
+      ],
+      "additionalProperties": false
+    },
+    "models": {
+      "type": "object",
+      "properties": {
+        "target_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "draft_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "target_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "draft_revision": {
+          "$ref": "#/$defs/revision"
+        }
+      },
+      "required": [
+        "target_sha256",
+        "draft_sha256",
+        "target_revision",
+        "draft_revision"
+      ],
+      "additionalProperties": false
+    },
+    "hardware": {
+      "type": "object",
+      "properties": {
+        "chip": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^Apple M[1-9][0-9]?(?: (?:Pro|Max|Ultra))?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gpu_cores": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory_gib": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "macos_version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){1,2}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "macos_build": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}[A-Z][0-9]{1,6}[a-z]?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "power_source": {
+          "enum": [
+            "ac",
+            "battery",
+            null
+          ]
+        },
+        "power_mode": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "chip",
+        "gpu_cores",
+        "memory_gib",
+        "macos_version",
+        "macos_build",
+        "power_source",
+        "power_mode"
+      ],
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "quantization": {
+          "enum": [
+            "mlx_affine_4bit",
+            null
+          ]
+        },
+        "context_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kv_format": {
+          "enum": [
+            "nvfp4",
+            "int8",
+            "bf16",
+            null
+          ]
+        },
+        "concurrency": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vision": {
+          "$ref": "#/$defs/nullable_boolean"
+        },
+        "ane_mixer": {
+          "$ref": "#/$defs/nullable_boolean"
+        },
+        "ane_split": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weights_mode": {
+          "enum": [
+            "auto",
+            "original",
+            null
+          ]
+        },
+        "activations": {
+          "enum": [
+            "auto",
+            "bf16",
+            null
+          ]
+        },
+        "cached_states": {
+          "enum": [
+            "int8",
+            "bf16",
+            null
+          ]
+        },
+        "verify_rows": {
+          "enum": [
+            "auto",
+            "all",
+            null
+          ]
+        },
+        "persistent_cache": {
+          "$ref": "#/$defs/nullable_boolean"
+        },
+        "ple_file_cache": {
+          "enum": [
+            "on",
+            "off",
+            null
+          ]
+        },
+        "max_memory_bytes": {
+          "$ref": "#/$defs/nullable_count"
+        },
+        "expert_memory_bytes": {
+          "$ref": "#/$defs/nullable_count"
+        },
+        "ple_memory_bytes": {
+          "$ref": "#/$defs/nullable_count"
+        },
+        "cache_limit_bytes": {
+          "$ref": "#/$defs/nullable_count"
+        },
+        "thinking_token_budget": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "quantization",
+        "context_tokens",
+        "kv_format",
+        "concurrency",
+        "vision",
+        "ane_mixer",
+        "ane_split",
+        "weights_mode",
+        "activations",
+        "cached_states",
+        "verify_rows",
+        "persistent_cache",
+        "ple_file_cache",
+        "max_memory_bytes",
+        "expert_memory_bytes",
+        "ple_memory_bytes",
+        "cache_limit_bytes",
+        "thinking_token_budget"
+      ],
+      "additionalProperties": false
+    },
+    "run_status": {
+      "enum": [
+        "complete",
+        "incomplete"
+      ]
+    },
+    "trials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "trial": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000000
+          },
+          "phase": {
+            "enum": [
+              "cold",
+              "warm",
+              "unknown",
+              "warmup"
+            ]
+          },
+          "observed_cache": {
+            "enum": [
+              "cold",
+              "warm",
+              "unknown"
+            ]
+          },
+          "correctness": {
+            "enum": [
+              "correct",
+              "incorrect",
+              "unknown",
+              "unchecked"
+            ]
+          },
+          "failure": {
+            "enum": [
+              "request_failed",
+              "incorrect_output",
+              "invalid_number",
+              "cache_state_mismatch",
+              "unavailable_rate",
+              "warmup",
+              "unchecked_correctness",
+              null
+            ]
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "prompt_tokens": {
+            "$ref": "#/$defs/nullable_count"
+          },
+          "cached_tokens": {
+            "$ref": "#/$defs/nullable_count"
+          },
+          "completion_tokens": {
+            "$ref": "#/$defs/nullable_count"
+          },
+          "prompt_ms": {
+            "$ref": "#/$defs/nullable_number"
+          },
+          "decode_ms": {
+            "$ref": "#/$defs/nullable_number"
+          },
+          "decode_tok_s": {
+            "$ref": "#/$defs/nullable_rate"
+          },
+          "client_elapsed_ms": {
+            "$ref": "#/$defs/nullable_number"
+          },
+          "client_ttft_ms": {
+            "$ref": "#/$defs/nullable_number"
+          }
+        },
+        "required": [
+          "trial",
+          "phase",
+          "observed_cache",
+          "correctness",
+          "failure",
+          "eligible",
+          "prompt_tokens",
+          "cached_tokens",
+          "completion_tokens",
+          "prompt_ms",
+          "decode_ms",
+          "decode_tok_s",
+          "client_elapsed_ms",
+          "client_ttft_ms"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "eligible": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "correctness": {
+                  "const": "correct"
+                },
+                "failure": {
+                  "type": "null"
+                },
+                "phase": {
+                  "enum": [
+                    "cold",
+                    "warm"
+                  ]
+                },
+                "observed_cache": {
+                  "enum": [
+                    "cold",
+                    "warm"
+                  ]
+                },
+                "decode_tok_s": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000000
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "groups": {
+      "type": "object",
+      "properties": {
+        "cold": {
+          "$ref": "#/$defs/group"
+        },
+        "warm": {
+          "$ref": "#/$defs/group"
+        },
+        "unknown": {
+          "$ref": "#/$defs/group"
+        }
+      },
+      "required": [
+        "cold",
+        "warm",
+        "unknown"
+      ],
+      "additionalProperties": false
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "public_recipe_verified": {
+          "type": "boolean"
+        },
+        "local_evidence": {
+          "type": "object",
+          "properties": {
+            "cold": {
+              "type": "boolean"
+            },
+            "warm": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "cold",
+            "warm"
+          ],
+          "additionalProperties": false
+        },
+        "missing_fields": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "engine.binary_sha256",
+              "engine.build_sha256",
+              "engine.metallib_sha256",
+              "engine.source_commit",
+              "engine.version",
+              "hardware.chip",
+              "hardware.gpu_cores",
+              "hardware.macos_build",
+              "hardware.macos_version",
+              "hardware.memory_gib",
+              "hardware.power_mode",
+              "hardware.power_source",
+              "local_device_evidence",
+              "models.draft_revision",
+              "models.draft_sha256",
+              "models.target_revision",
+              "models.target_sha256",
+              "settings.activations",
+              "settings.ane_mixer",
+              "settings.ane_split",
+              "settings.cache_limit_bytes",
+              "settings.cached_states",
+              "settings.concurrency",
+              "settings.context_tokens",
+              "settings.expert_memory_bytes",
+              "settings.kv_format",
+              "settings.max_memory_bytes",
+              "settings.persistent_cache",
+              "settings.ple_file_cache",
+              "settings.ple_memory_bytes",
+              "settings.quantization",
+              "settings.thinking_token_budget",
+              "settings.verify_rows",
+              "settings.vision",
+              "settings.weights_mode",
+              "workload",
+              "workload_parameters.base",
+              "workload_parameters.conversations",
+              "workload_parameters.gap",
+              "workload_parameters.levels",
+              "workload_parameters.minutes",
+              "workload_parameters.order",
+              "workload_parameters.pairs",
+              "workload_parameters.request_seconds",
+              "workload_parameters.rounds",
+              "workload_parameters.samples",
+              "workload_parameters.sizes",
+              "workload_parameters.step",
+              "workload_parameters.trial",
+              "workload_parameters.turn_tokens",
+              "workload_parameters.turns",
+              "workload_sha256"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "eligible_groups_for_review": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "cold",
+              "warm"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "manual_review_required": {
+          "const": true
+        }
+      },
+      "required": [
+        "public_recipe_verified",
+        "local_evidence",
+        "missing_fields",
+        "eligible_groups_for_review",
+        "manual_review_required"
+      ],
+      "additionalProperties": false
+    },
+    "run_failure": {
+      "enum": [
+        null,
+        "server",
+        "request",
+        "client",
+        "incomplete"
+      ]
+    },
+    "record_kind": {
+      "enum": [
+        "recorded",
+        "synthetic"
+      ]
+    },
+    "workload_parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pairs": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "base": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rounds": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "samples": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trial": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "conversations": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turns": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_seconds": {
+          "$ref": "#/$defs/nullable_number"
+        },
+        "minutes": {
+          "$ref": "#/$defs/nullable_number"
+        },
+        "gap": {
+          "$ref": "#/$defs/nullable_number"
+        },
+        "order": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1048576
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "levels": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1048576
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sizes": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1048576
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "benchmark_type",
+    "workload",
+    "workload_sha256",
+    "engine",
+    "models",
+    "hardware",
+    "settings",
+    "run_status",
+    "trials",
+    "groups",
+    "review",
+    "run_failure",
+    "record_kind",
+    "workload_parameters"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullable_count": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullable_number": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullable_rate": {
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000000
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullable_boolean": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "attempts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "valid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "warmups": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "unchecked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "failed_or_unavailable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "median_tok_s": {
+          "$ref": "#/$defs/nullable_rate"
+        },
+        "min_tok_s": {
+          "$ref": "#/$defs/nullable_rate"
+        },
+        "max_tok_s": {
+          "$ref": "#/$defs/nullable_rate"
+        }
+      },
+      "required": [
+        "attempts",
+        "valid",
+        "warmups",
+        "unchecked",
+        "failed_or_unavailable",
+        "median_tok_s",
+        "min_tok_s",
+        "max_tok_s"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "record_kind": {
+            "const": "synthetic"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "review": {
+            "properties": {
+              "eligible_groups_for_review": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "benchmark_type": {
+            "const": "json64"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "workload_parameters": {
+            "required": [
+              "pairs"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "benchmark_type": {
+            "const": "serving"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "workload_parameters": {
+            "required": [
+              "request_seconds"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

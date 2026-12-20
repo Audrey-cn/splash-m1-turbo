@@ -144,3 +144,6 @@ Report grammar-constrained results under `json64-schema-v1`. The original
 plain-request results remain under `json64-v1`.
 
 Keep failures and discarded pilots as separate raw records. Before posting benchmark evidence, share the profile identity, exact source and engine identity, chip/RAM/OS, power mode, recorded cache counts, valid sample count, median and range. The local logs and run directory may contain local filesystem paths. Ask a second operator to repeat the same pinned recipe on compatible hardware before claiming independent reproduction.
+
+Use the [local submission exporter](../submission.md) to produce a small,
+schema-validated JSON preview. Review that file before manually sharing it.

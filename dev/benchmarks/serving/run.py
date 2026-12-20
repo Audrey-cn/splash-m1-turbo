@@ -52,7 +52,11 @@ import threading
 import time
 from pathlib import Path
 
-from dev.benchmarks.comparability import canonical_digest, local_environment
+from dev.benchmarks.comparability import (
+    canonical_digest,
+    local_environment,
+    public_hardware,
+)
 from dev.benchmarks.serving import clients
 
 # The test Macs, and any other (a release gate runner).
@@ -740,6 +744,7 @@ def main(argv=None) -> int:
         "client_python": sys.version.split()[0],
         "client_digest": sha256(Path(clients.__file__)),
         "machine_evidence": local_environment(),
+        "public_hardware": public_hardware(),
         "language_only": args.language_only,
         "workload_options": workload_options(args),
         "runtime_env": {
@@ -767,6 +772,8 @@ def main(argv=None) -> int:
             )
         binary = tree / "build/splash"
         meta["binary_sha256"] = sha256(binary)
+        metallib = tree / "build/splash.metallib"
+        meta["metallib_sha256"] = sha256(metallib) if metallib.is_file() else None
         meta["binary_mtime"] = binary.stat().st_mtime
         meta["build_id"] = tree_build_id(tree)
         root = install(args, out)

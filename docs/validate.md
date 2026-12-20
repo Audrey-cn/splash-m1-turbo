@@ -544,6 +544,9 @@ other required fields are insufficient in strict mode. The existing
 `compare` invocation without `--strict` remains available for legacy
 analyses. This same-machine gate does not rank different Macs.
 
+Use the [privacy-safe submission exporter](../dev/benchmarks/submission.md)
+to generate and validate a local summary before sharing any benchmark result.
+
 A run measured nothing and is to be repeated when it did not end with `DONE`
 for a reason other than the server's, served a build other than `--build`,
 or, with `--streamed`, did not start with its routed experts streamed. Only a

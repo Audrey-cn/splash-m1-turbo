@@ -61,6 +61,41 @@ def local_environment():
     }
 
 
+def public_hardware():
+    """Capture only hardware specifications needed in benchmark records."""
+    try:
+        data = json.loads(
+            subprocess.check_output(
+                [
+                    "system_profiler",
+                    "SPHardwareDataType",
+                    "SPDisplaysDataType",
+                    "-json",
+                ],
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+            )
+        )
+        hardware = data["SPHardwareDataType"][0]
+        displays = data["SPDisplaysDataType"]
+        macos = subprocess.check_output(["sw_vers"], text=True, timeout=5)
+        return {
+            "chip": hardware.get("chip_type"),
+            "memory": hardware.get("physical_memory"),
+            "gpu": [{"sppci_cores": gpu.get("sppci_cores")} for gpu in displays],
+            "macos": macos.strip(),
+        }
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+    ):
+        return None
+
+
 def canonical_digest(value):
     encoded = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()

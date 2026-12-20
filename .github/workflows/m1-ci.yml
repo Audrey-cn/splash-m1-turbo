@@ -39,7 +39,7 @@ jobs:
           python3.12 -B dev/tools/check_architecture.py
           git diff --check "$(git hash-object -t tree /dev/null)" HEAD
       - name: Run model-free benchmark tests
-        run: python3.12 -B -m unittest dev.tests.tools.test_abba dev.tests.tools.test_serving_benchmark dev.tests.tools.test_json64_benchmark
+        run: python3.12 -B -m unittest dev.tests.tools.test_abba dev.tests.tools.test_serving_benchmark dev.tests.tools.test_json64_benchmark dev.tests.tools.test_benchmark_submission
 
   # Keep the extended suite for the original branches and manual runs.
   # Build Splash M1 Turbo covers the native profiler on Turbo PRs and pushes.
