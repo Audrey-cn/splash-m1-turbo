@@ -85,3 +85,6 @@ If satisfied, attach only the reviewed JSON summary to the appropriate
 repository discussion or issue manually. There is no uploader or online
 endpoint in this tool. Keep the original raw run directory for local
 diagnosis, and use a new file if a correction is necessary.
+
+For the local reviewer workflow, repeat-submission detection and grouped
+ranking, see [Community leaderboard v1](leaderboard.md).

@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Splash M1 Turbo · 社区性能排行榜</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0c11;color:#f6f7fb;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--muted:#a0a8ba;--line:#282b35;--accent:#ff966c;color-scheme:dark}button,select,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}button,select{background:none;border:0;padding:0}button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #ffac88;outline-offset:2px}button:hover,a:hover{color:var(--accent)}.wrap{max-width:1240px;width:90%;margin:auto}header{border-bottom:1px solid var(--line);background:#0e1016}header .wrap,.flex,nav,.logo,.btn,.top,.tabs,.legend{display:flex;align-items:center;gap:12px}.top{justify-content:space-between}header .wrap{height:72px;gap:44px}.logo{font:italic 850 24px Arial;letter-spacing:-.9px;gap:9px}.logo small{font:700 10px monospace;letter-spacing:.7px;color:#ffab86;padding:4px 6px;border:1px solid #6e4334;border-radius:5px}nav{height:100%;gap:28px}nav button{height:100%;font-weight:550;color:var(--muted);border-bottom:2px solid transparent;padding-top:3px}nav button.on{border-color:var(--accent);color:white}.right{margin-left:auto;display:flex;gap:22px;align-items:center;font-size:14px}.btn{justify-content:center;font-weight:650;padding:9px 15px;background:#ff9a70;color:#24110b;border-radius:9px;font-size:14px;gap:8px}.btn:hover{background:#ffb491;color:#120e0c}.hero{position:relative;isolation:isolate;overflow:hidden}.hero .wrap{padding:46px 0 42px}.wave{position:absolute;inset:0 0 0 auto;width:65%;height:100%;z-index:-1;mask-image:linear-gradient(to right,transparent,#000 33%)}.kicker{font:600 12px monospace;letter-spacing:2px;color:var(--accent)}h1{margin:13px 0 10px;font-size:clamp(34px,3.65vw,56px);letter-spacing:-1.8px;line-height:1.2}p{margin:8px 0;color:var(--muted)}.hero p{max-width:50%;font-size:15px}.hero:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 77% 65%,#37212c77,transparent 48%);z-index:-2}
+.panel{border-radius:17px;background:#11141b;border:1px solid var(--line);overflow:hidden;box-shadow:0 18px 45px #0002}.controls{padding:21px 24px 17px;gap:16px;flex-wrap:wrap}.tabs{background:#090c12;padding:4px;border:1px solid #282d37;gap:2px;border-radius:10px}.tabs button{color:#a6aec2;font-size:14px;padding:7px 15px;border-radius:7px;white-space:nowrap}.tabs button.on{background:#2a2f3b;color:#fff;box-shadow:0 1px 3px #0005}select{appearance:none;padding:9px 33px 9px 13px;border:1px solid #353945;border-radius:9px;font-size:14px;background:#171a22 url("data:image/svg+xml,%3Csvg width='12' height='8' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23bbc1ce' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}.legend{font-size:13px;color:#9da6b9;padding:0 24px 18px;flex-wrap:wrap;gap:9px 15px}.legend button{margin-left:auto}.pill{display:inline-flex;align-items:center;gap:7px;border-radius:6px;color:#ffad89;background:#38251f;padding:4px 9px;font-size:12px;font-weight:600}.pill:before{content:'';height:6px;width:6px;border-radius:50%;background:currentColor}.green{background:#13322b;color:#78dabc}.row{display:grid;grid-template-columns:6% 23% minmax(0,1fr) 13% 10% 3%;align-items:center;text-align:left;width:100%;padding:15px 26px;border-top:1px solid #242833;gap:0;min-height:76px}button.row:hover{color:#fff;background:#1a1e28}.head{min-height:43px;padding-block:9px;background:#171a23;color:#a7afc0;font-size:12px}.head button{text-align:left}.head .sort{color:var(--accent)}.rank{font:600 15px monospace;color:#97a1b4;display:grid;place-items:center;width:30px;height:31px}.medal{clip-path:polygon(50% 0,96% 23%,96% 76%,50% 100%,4% 76%,4% 23%);color:#18130d;background:linear-gradient(135deg,#ffe8a2,#f6b749)}.r2{background:linear-gradient(135deg,#e3eafb,#96a6be)}.r3{background:linear-gradient(135deg,#f8c7a5,#c27c57)}.machine strong{font-size:17px;font-weight:650;letter-spacing:-.25px}.sub{display:block;font-size:12px;color:var(--muted);margin-top:3px}.score{display:flex;align-items:center;gap:16px;padding-right:12%}.track{height:12px;flex:1;background:#262a36;border-radius:4px;overflow:hidden}.bar{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#7966e4,#b2a1ff);width:var(--w);animation:grow .45s ease-out}.winner .bar{background:linear-gradient(90deg,#ff664f,#ffb773)}.num{font:550 15px ui-monospace,monospace;font-variant-numeric:tabular-nums}.score b{font:650 18px ui-monospace,monospace;letter-spacing:-.5px;min-width:55px;text-align:right}.winner .score b{color:#ffa378}.arrow{color:#8993a8;text-align:right;font-size:22px}.foot{border-top:1px solid var(--line);padding:14px 25px;font-size:12px;color:var(--muted)}footer{color:#838da2;font:12px monospace;margin:24px 0 44px}.empty{text-align:center;padding:55px 18px;border-top:1px solid var(--line)}.empty .btn{margin:22px auto}.empty h2{font-size:22px}.empty p{margin:auto;max-width:520px}.muted{color:var(--muted)}.history{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}.card{padding:24px}.card h3{margin:7px 0}.card strong{font:600 30px monospace;color:#ffac86}.card:first-child{grid-column:1/-1}.card a,dialog a{color:var(--accent)}dialog{width:min(550px,94vw);padding:26px;color:inherit;background:#171a23;border:1px solid #383e4e;border-radius:18px;box-shadow:0 30px 70px #0007}dialog::backdrop{background:#04060bba;backdrop-filter:blur(6px)}dialog h2{font-size:21px;margin:0}dialog h3{font-size:15px;margin:20px 0 4px}dialog p{font-size:14px}dialog .top{margin-bottom:18px}dialog .close{font-size:26px}.trials{display:flex;gap:7px;margin:10px 0}.trials span{background:#272c3b;border-radius:6px;flex:1;text-align:center;padding:10px 0;font:14px monospace}textarea{background:#0b0d14;color:#e2e6f0;width:100%;border:1px solid #383d4b;border-radius:8px;font:13px/1.6 monospace;margin:12px 0;padding:12px}h3,h2{line-height:1.4}.filters{flex-wrap:wrap}.headerTitle{font-size:20px;margin:0} [hidden]{display:none!important}
+@keyframes grow{from{width:0}}@media(prefers-reduced-motion:reduce){.bar{animation:none}}
+@media(max-width:960px){header .wrap{gap:19px}.right{gap:13px}nav{gap:13px}.wrap{width:94%}.row{padding-inline:16px;grid-template-columns:6% 24% minmax(0,1fr) 14% 10% 3%}.score{padding-right:8%;gap:5px}.hero .wrap{padding:37px 0}.hero p{max-width:60%}.legend,.controls{padding-inline:16px}.right>a{display:none}}
+@media(max-width:730px){header .wrap{flex-wrap:wrap;height:auto;gap:6px;padding-top:13px}.wrap{width:92%}nav{order:3;width:100%;height:46px;gap:22px;font-size:14px}.right .btn{padding:7px 11px}.logo{font-size:21px}.hero .wrap{padding:29px 0 24px}.hero p{max-width:90%;font-size:13px}.hero h1{font-size:32px}.wave{opacity:.45;width:65%;mask-image:linear-gradient(to right,transparent,#000)}.kicker{font-size:10px}.tabs{justify-content:space-between;width:100%}.controls{padding:13px;gap:11px}.tabs button{padding:7px 11px;font-size:13px}.filters{gap:6px;width:100%}select{font-size:12px;flex:1;padding:8px 19px 8px 6px;background-position:right 6px center;min-width:0}.legend{font-size:12px;gap:6px;padding:0 13px 13px}.legend .hint{width:100%;order:3}.row{grid-template-columns:33px 1fr 78px 12px;min-height:78px;padding:12px;row-gap:10px}.rank{width:25px;height:27px;font-size:13px}.row .score{grid-row:2;grid-column:2/5;padding:0;gap:9px}.row .score b{font-size:15px}.row .machine strong{font-size:15px}.row .sub{font-size:11px}.row .attempts,.row .barTitle{display:none}.row.head{min-height:33px;font-size:11px;padding-block:8px}.row.head .barTitle{display:block;grid-row:2;grid-column:2/5}.row .num{font-size:13px}.history{grid-template-columns:1fr}.foot{padding:12px}.trials span{font-size:12px}footer{line-height:2}.track{height:8px}}
+</style>
+<style>
+  .hero .wrap { padding: 42px 0 34px; }
+  .hero .kicker { display: flex; align-items: center; gap: 12px; }
+  .hero p { max-width: 650px; }
+  .insights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .insight { padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: #11141b; }
+  .insight strong { display: block; font: 650 25px ui-monospace, monospace; color: #f4f4fa; }
+  .insight span { color: var(--muted); font-size: 12px; }
+  .controls { align-items: center; justify-content: flex-start; }
+  .controls .group-choice { flex: 1; min-width: 180px; max-width: 330px; }
+  .controls .filter-set { margin-left: auto; }
+  .context { padding: 14px 24px; background: #0d1118; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+  .context strong { color: #e4e9f4; font-weight: 650; }
+  .context code, .detail-meta code { font: 12px ui-monospace, monospace; color: #d4c3fb; }
+  .legend .hint { flex: 1; min-width: 220px; }
+  .observation { color: #d3c6ff; background: #28223c; }
+  .pending { color: #ffd18c; background: #382c1b; }
+  .rejected { color: #ffb0a1; background: #392624; }
+  .rank-label { color: #a7afc0; font-size: 11px; }
+  .score { gap: 12px; }
+  .score > div { min-width: 108px; text-align: right; }
+  .score b { display: block; }
+  .score .sub { font: 11px ui-monospace, monospace; white-space: nowrap; }
+  .machine .sub { line-height: 1.5; }
+  .attempts .sub { line-height: 1.5; }
+  .review-top { padding: 21px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .review-row { display: grid; grid-template-columns: 1.15fr .9fr .7fr 1.8fr auto; gap: 16px; padding: 17px 24px; border-top: 1px solid var(--line); align-items: center; }
+  .review-row .muted { font-size: 12px; }
+  .review-row a { color: var(--accent); white-space: nowrap; }
+  .review-heading { color: var(--muted); padding-block: 10px; background: #171a23; font-size: 12px; }
+  .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+  .detail-cell { padding: 12px; background: #11151e; border: 1px solid var(--line); border-radius: 10px; }
+  .detail-cell span { display: block; font-size: 12px; color: var(--muted); }
+  .detail-cell b { font: 650 20px ui-monospace, monospace; }
+  .details-source { padding: 12px 0; border-top: 1px solid var(--line); display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+  .details-source a { font-size: 13px; }
+  .trials { flex-wrap: wrap; }
+  .trials span { flex: 1 0 65px; }
+  .small-btn { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--accent); font-size: 13px; }
+  @media(max-width: 730px) {
+    .insights { gap: 8px; }
+    .insight { padding: 10px; }
+    .insight strong { font-size: 21px; }
+    .insight span { font-size: 10px; }
+    .context { padding: 12px 14px; gap: 8px; }
+    .controls .group-choice { flex: 1 1 100%; max-width: none; }
+    .controls .filter-set { margin-left: 0; flex: 1 1 100%; }
+    .review-row { grid-template-columns: 1fr 90px; padding: 14px; gap: 8px; }
+    .review-row > :nth-child(3) { font-size: 12px; }
+    .review-row > :nth-child(4) { grid-column: 1/-1; }
+    .review-row > :nth-child(5) { grid-column: 1/-1; }
+    .review-heading { display: none; }
+    .score .sub { font-size: 10px; }
+    .hero .wrap { padding: 29px 0 24px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="logo"><svg width="34" height="32" viewBox="0 0 36 32" fill="none" stroke="#ff9367" stroke-width="4.1" stroke-linecap="round" aria-hidden="true"><path d="M3 17Q9 17 13 9T25 3M3 25Q11 26 17 15T33 7M11 30Q17 30 22 22T33 15"/></svg>Splash <small>M1 TURBO</small></div>
+    <nav aria-label="页面"><button class="on" data-tab="live">社区实测</button><button data-tab="review">审核记录</button><button data-tab="history">历史记录</button></nav>
+    <div class="right"><a href="Leaderboard.md" target="_blank" rel="noopener">Markdown 表格 ↗</a><button class="btn" id="join">＋ 参与共测</button></div>
+  </div>
+</header>
+<div class="hero">
+  <canvas class="wave" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="kicker">APPLE SILICON / BENCHMARKS <span class="pill">本地审核预览</span></div>
+    <h1 id="title">社区性能排行榜</h1>
+    <p id="subtitle">真实基准记录，按相同模型、引擎、请求与缓存条件分组。</p>
+  </div>
+</div>
+<main class="wrap">
+  <div class="insights" id="insights">
+    <div class="insight"><strong id="configs-count">—</strong><span>当前组设备配置</span></div>
+    <div class="insight"><strong id="sources-count">—</strong><span>当前组审核通过记录</span></div>
+    <div class="insight"><strong id="valid-count">—</strong><span>当前组有效 / 总尝试</span></div>
+  </div>
+  <section id="board" class="panel">
+    <div class="controls flex">
+      <div class="tabs" id="cache-tabs" aria-label="缓存模式"><button data-cache="cold">冷缓存</button><button data-cache="warm">热缓存</button></div>
+      <select id="workload" aria-label="工作负载"><option value="json64-schema-v1">JSON64 · Schema</option><option value="json64-v1">JSON64 · 原始请求</option></select>
+      <select id="group" aria-label="可比配置组" class="group-choice"></select>
+      <div class="flex filter-set">
+        <select id="chip" aria-label="芯片"><option value="">所有芯片</option></select>
+        <select id="memory" aria-label="内存"><option value="">所有内存</option></select>
+      </div>
+    </div>
+    <div class="legend"><span class="pill observation" id="badge">待核对</span><span class="hint" id="hint"></span><button class="small-btn" id="rules">排名规则 ↗</button></div>
+    <div id="context" class="context"></div>
+    <div id="rows"></div>
+    <div class="foot"><span id="summary"></span></div>
+  </section>
+  <section id="review" class="panel" hidden>
+    <div class="review-top">
+      <div><h2 class="headerTitle">本地审核记录</h2><p>待审、拒绝和撤回的记录保留在本地台账。</p></div>
+      <select id="review-filter" aria-label="审核状态"><option value="">全部状态</option><option value="approved">审核通过</option><option value="pending">待审核</option><option value="rejected">已拒绝</option><option value="withdrawn">已撤回</option></select>
+    </div>
+    <div class="review-row review-heading"><span>记录</span><span>状态</span><span>有效 / 尝试</span><span>准入结果 / 原因</span><span>摘要</span></div>
+    <div id="review-rows"></div>
+    <div class="foot">此页为只读预览，本地审核由命令行台账执行。审核绑定摘要内容指纹。纠正需撤回旧记录并审核新摘要；重复试次不会增加排名样本。</div>
+  </section>
+  <section id="history" class="history" hidden>
+    <div class="card panel"><span class="pill">历史观察 · 未独立复现</span><h3>M1 Max / 24 核 GPU · 64 GB · 高功率模式</h3><p>工程记录使用历史提示词与本地草稿检查点，条件与当前公开 JSON64 配方不同。</p><a href="https://github.com/Audrey-cn/splash-m1-turbo/blob/60824ec961c7f4830fe5f491b4d635095e12a808/M1_MAX_TURBO_GUIDE.md" target="_blank" rel="noopener">查看历史工程记录 ↗</a></div>
+    <div class="card panel"><h3>结构化 JSON</h3><strong>97.2</strong> tok/s<p>单机历史峰值。</p></div>
+    <div class="card panel"><h3>Hermes · 64K</h3><strong>65.7–72.0</strong> tok/s<p>历史高命中率会话。</p></div>
+    <div class="card panel"><h3>异步 Python</h3><strong>68.4</strong> tok/s<p>历史代码生成负载。</p></div>
+    <div class="card panel"><h3>中文技术分析</h3><strong>54.0–61.8</strong> tok/s<p>历史中文分析负载。</p></div>
+  </section>
+  <footer>SPLASH M1 TURBO / LOCAL PREVIEW　·　公开权重基准　·　无上传或外部发布</footer>
+</main>
+<dialog id="modal"><div class="top"><h2 id="dialog-title"></h2><button class="close" id="close" aria-label="关闭">×</button></div><div id="detail"></div></dialog>
+<script id="board-data" type="application/json"><!-- BOARD_DATA --></script>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const all = selector => [...document.querySelectorAll(selector)];
+const board = JSON.parse($("#board-data").textContent);
+const state = {tab:"live", cache:"cold", workload:"json64-schema-v1", group:""};
+const reasonLabels = {
+  ineligible:"不符合准入条件", content_changed:"摘要内容已变化，需重新审核",
+  missing_file:"摘要文件缺失", invalid_summary:"Schema 或统计校验失败",
+  pending_review:"等待人工审核", rejected_by_review:"人工拒绝",
+  withdrawn:"已撤回", withdrawn_duplicate:"与已撤回数据重复",
+  replacement_requires_withdrawal:"先撤回被修正的旧记录",
+  synthetic:"合成数据，不进入真实榜",
+  duplicate_submission:"重复提交或试次重叠",
+  duplicate_samples_within_run:"单份记录内有重复试次",
+  insufficient_samples:"有效样本不足五次",
+  invalid_eligible_samples:"有效性字段不符合要求",
+  mixed_token_counts:"实测 Token 数不一致",
+  missing_comparison_fields:"缺少比较字段"
+};
+const phaseName = c => c === "cold" ? "冷缓存" : "热缓存";
+const workloadName = w => w === "json64-schema-v1" ? "JSON64 · Schema" : w === "json64-v1" ? "JSON64 · 原始请求" : "未知";
+const number = (value, decimals=2) => typeof value === "number" && Number.isFinite(value) ? value.toFixed(decimals) : "—";
+function elem(tag, cls, value) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (value !== undefined) node.textContent = value;
+  return node;
+}
+function append(parent, tag, cls, value) {
+  const child = elem(tag, cls, value);
+  parent.append(child);
+  return child;
+}
+function link(parent, id, label) {
+  const a = append(parent, "a", "", label || (id + " ↗"));
+  a.href = "summaries/" + encodeURIComponent(id) + ".json";
+  a.target = "_blank"; a.rel = "noopener";
+  return a;
+}
+
+function wave() {
+  const c=$(".wave"), w=c.clientWidth, h=c.clientHeight, d=Math.min(devicePixelRatio || 1, 2);
+  if (!w || !h) return;
+  c.width=w*d; c.height=h*d;
+  const g=c.getContext("2d"); g.scale(d,d);
+  for (let x=0;x<w;x+=17) for(let y=3;y<h;y+=17){g.fillStyle="#afb6d81a";g.fillRect(x,y,1.2,1.2);}
+  for (let j=0;j<86;j++) {
+    const v=j/85, gradient=g.createLinearGradient(w*.1,0,w,0);
+    gradient.addColorStop(0,"#4c4de4"); gradient.addColorStop(.33,"#967aff"); gradient.addColorStop(.53,"#f26999");
+    gradient.addColorStop(.74,"#ffa767"); gradient.addColorStop(1,"#fe613b");
+    g.strokeStyle=gradient; g.globalAlpha=.76-.42*v; g.lineWidth=.86; g.beginPath();
+    for(let i=0;i<=500;i++){
+      const u=i/500,y=.57+.24*v+.17*Math.sin(u*13.5+v*4)-(.60-.26*v)*Math.exp(-Math.pow((u-.69+v*.178)/.14,2))+.13*Math.sin(u*21+v*2.5)*u;
+      g.lineTo(w*u,h*(.13+.82*y));
+    }
+    g.stroke();
+  }
+}
+wave();
+addEventListener("resize", wave);
+
+function groupTitle(g) {
+  return g.key.engine.version + " · " + phaseName(g.key.cache) + " · " + g.id.slice(0,8);
+}
+function setOptions(select, items, label, prior) {
+  select.replaceChildren();
+  if (label) { const option = append(select,"option","",label); option.value=""; }
+  for (const [value,text] of items) { const option = append(select,"option","",text); option.value=value; }
+  if ([...select.options].some(x=>x.value===prior)) select.value=prior;
+}
+function currentGroup() {
+  const candidates = board.groups.filter(g => g.key.workload===state.workload && g.key.cache===state.cache);
+  const current = candidates.find(g => g.id===state.group) || candidates[0];
+  setOptions($("#group"), candidates.map(g=>[g.id,groupTitle(g)]), candidates.length ? null:"暂无可比配置组",current?.id || "");
+  $("#group").disabled = !candidates.length;
+  state.group = current?.id || "";
+  return current;
+}
+function showModal(title) {
+  $("#dialog-title").textContent=title;
+  const detail=$("#detail"); detail.replaceChildren(); $("#modal").showModal(); return detail;
+}
+function figure(parent, label, value) {
+  const cell=append(parent,"div","detail-cell"); append(cell,"span","",label); append(cell,"b","",value);
+}
+function showDetails(group, row) {
+  const hardware=row.hardware, detail=showModal(hardware.chip+" · "+hardware.gpu_cores+" 核 GPU · "+hardware.memory_gib+" GB");
+  append(detail,"span","pill observation",row.rank===null ? "单一配置观察 · 暂无名次" : "本组第 "+row.rank+" 名");
+  const figures=append(detail,"div","details-grid");
+  figure(figures,"解码中位数 · tok/s",number(row.decode.median));
+  figure(figures,"有效 / 总尝试",row.valid+" / "+row.attempts);
+  figure(figures,"客户端端到端 · ms",number(row.client_elapsed_ms.median,1));
+  figure(figures,"客户端首字延迟",row.client_ttft_ms.median===null?"未测量":number(row.client_ttft_ms.median,1)+" ms");
+  append(detail,"p","",hardware.macos_version+" ("+hardware.macos_build+") · "+(hardware.power_source==="ac"?"接通电源":"电池")+" · 电源模式 "+hardware.power_mode);
+  append(detail,"h3","",workloadName(group.key.workload)+" / "+phaseName(group.key.cache));
+  append(detail,"p","","缓存 "+group.key.cached_tokens+"/"+group.key.prompt_tokens+" · 输出 "+group.key.completion_tokens+" tokens · "+row.failed+" 次失败 · "+row.warmups+" 次预热");
+  append(detail,"h3","","逐次有效解码速度 · tok/s");
+  const trials=append(detail,"div","trials");
+  for (const rate of row.rates) append(trials,"span","",number(rate));
+  append(detail,"p","","范围 "+number(row.decode.min)+"–"+number(row.decode.max)+" tok/s；所有有效试次合并后计算中位数。");
+  append(detail,"h3","","已核对摘要");
+  for (const source of row.sources) {
+    const line=append(detail,"div","details-source");
+    const label=append(line,"div","");
+    append(label,"strong","",source.id+(source.credit?" · @"+source.credit:""));
+    append(label,"span","sub",source.valid+"/"+source.attempts+" 有效 · 中位数 "+number(source.decode.median));
+    link(line,source.id,"查看 JSON ↗");
+  }
+}
+function renderLive() {
+  all("[data-cache]").forEach(b=>{
+    b.classList.toggle("on",b.dataset.cache===state.cache);
+    b.setAttribute("aria-pressed",b.dataset.cache===state.cache);
+  });
+  const group = currentGroup();
+  const previousChip=$("#chip").value, previousMemory=$("#memory").value;
+  const configs=group?.configs || [];
+  const chips=[...new Set(configs.map(r=>r.hardware.chip))].sort();
+  const memories=[...new Set(configs.map(r=>r.hardware.memory_gib))].sort((a,b)=>a-b);
+  setOptions($("#chip"),chips.map(x=>[x,x]),"所有芯片",previousChip);
+  setOptions($("#memory"),memories.map(x=>[String(x),x+" GB"]),"所有内存",previousMemory);
+  const rows=configs.filter(r=>(!$("#chip").value || r.hardware.chip===$("#chip").value)&&(!$("#memory").value || String(r.hardware.memory_gib)===$("#memory").value));
+  const valid=rows.reduce((sum,r)=>sum+r.valid,0), attempts=rows.reduce((sum,r)=>sum+r.attempts,0);
+  const sourceCount=new Set(rows.flatMap(r=>r.sources.map(s=>s.id))).size;
+  $("#configs-count").textContent=rows.length;
+  $("#sources-count").textContent=sourceCount;
+  $("#valid-count").textContent=valid+" / "+attempts;
+  const badge=$("#badge"); badge.className="pill "+(configs.length>1?"green":"observation");
+  badge.textContent=configs.length>1?"同组排名":configs.length===1?"单一配置观察":"暂无已审核结果";
+  $("#hint").textContent=configs.length===1?"两次独立重复测试合并为一个设备配置，等待另一可比配置。":configs.length>1?"按有效解码中位数排序，排名保留完整配置组口径。":"欢迎使用固定公开配方参与共测。";
+  const context=$("#context");context.replaceChildren();
+  if(group){
+    const key=group.key,s=key.settings;
+    for (const text of [
+      key.engine.version+" · "+workloadName(key.workload),
+      "上下文 "+s.context_tokens+" · "+s.kv_format.toUpperCase()+" KV · 并发 "+s.concurrency,
+      "缓存 "+key.cached_tokens+"/"+key.prompt_tokens+" · 输出 "+key.completion_tokens+" tokens",
+      "主模型 "+key.models.target_sha256.slice(0,12)+" · 草稿 "+key.models.draft_sha256.slice(0,12),
+      "内存预算 "+Math.round(s.max_memory_bytes/1073741824)+" GiB · ANE "+(s.ane_mixer?"开启":"关闭")
+    ]) append(context,"span","",text);
+  }else append(context,"span","","选择固定工作负载和缓存状态查看已审核记录。");
+  const container=$("#rows");container.replaceChildren();
+  if(!rows.length){
+    const empty=append(container,"div","empty");
+    append(empty,"h2","",group?"暂无匹配设备":"等待可复核的成绩");
+    append(empty,"p","",group?"调整芯片或内存筛选查看本组记录。":"该组当前没有满足准入条件的记录。欢迎提交至少五次有效试验。");
+    const btn=append(empty,"button","btn",group?"清除筛选":"参与共测");
+    btn.onclick=group?()=>{$("#chip").value="";$("#memory").value="";renderLive();}:join;
+    $("#summary").textContent="无可展示的审核通过成绩";
+    return;
+  }
+  const header=append(container,"div","row head");
+  for (const [name,cls] of [["名次",""],["设备配置",""],["解码中位数 · tok/s","barTitle sort"],["端到端 · ms",""],["有效 / 总计","attempts"],["",""]]) append(header,"span",cls,name);
+  const max=Math.max(...configs.map(r=>r.decode.median));
+  for (const row of rows){
+    const b=append(container,"button","row "+(row.rank===1&&configs.length>1?"winner":""));
+    b.type="button";b.setAttribute("aria-label","查看 "+row.hardware.chip+" "+phaseName(group.key.cache)+" 的测试详情");
+    const rankClass="rank"+(row.rank!==null&&row.rank<=3?" medal r"+row.rank:"");
+    append(b,"span",rankClass,row.rank===null?"—":row.rank);
+    const machine=append(b,"span","machine");
+    append(machine,"strong","",row.hardware.chip);
+    append(machine,"span","sub",row.hardware.gpu_cores+" 核 GPU　·　"+row.hardware.memory_gib+" GB · macOS "+row.hardware.macos_version);
+    append(machine,"span","sub",row.sources.length+" 份记录 · "+row.valid+"/"+row.attempts+" 有效");
+    const score=append(b,"span","score");
+    const track=append(score,"span","track");const bar=append(track,"i","bar");bar.style.setProperty("--w",(100*row.decode.median/max)+"%");
+    const values=append(score,"div","");
+    append(values,"b","",number(row.decode.median));
+    append(values,"span","sub",number(row.decode.min)+"–"+number(row.decode.max));
+    append(b,"span","num",number(row.client_elapsed_ms.median,1));
+    const count=append(b,"span","num attempts",row.valid+" / "+row.attempts);
+    append(count,"span","sub",row.failed+" 失败 · "+row.warmups+" 预热");
+    append(b,"span","arrow","›");
+    b.onclick=()=>showDetails(group,row);
+  }
+  $("#summary").textContent=rows.length+" 组设备配置 · "+phaseName(group.key.cache)+" · "+valid+"/"+attempts+" 有效试次 · "+(configs.length===1?"观察值，未授予名次":"解码中位数排名");
+}
+function prettyReason(code){
+  const split=code.split(":");
+  return split.length===2?phaseName(split[0])+"："+(reasonLabels[split[1]]||split[1]):reasonLabels[code]||code;
+}
+function renderReview(){
+  const list=$("#review-rows");list.replaceChildren();
+  const selected=$("#review-filter").value;
+  const records=board.reviews.filter(r=>!selected||r.status===selected);
+  const statuses={approved:"审核通过",pending:"待审核",rejected:"已拒绝",withdrawn:"已撤回"};
+  for(const r of records){
+    const row=append(list,"div","review-row");
+    const name=append(row,"div","");
+    append(name,"strong","",r.id);append(name,"span","sub",workloadName(r.workload));
+    append(row,"span","pill "+(r.accepted_groups.length?"green":r.status==="pending"?"pending":"rejected"),statuses[r.status]);
+    const counts=append(row,"span","num",r.summary?r.valid+" / "+r.attempts:"—");
+    if(r.summary) append(counts,"span","sub",r.failures+" 失败");
+    const conditions=append(row,"div","");
+    append(conditions,"strong","",r.accepted_groups.length?r.accepted_groups.map(phaseName).join(" / ")+" 已准入":"未入榜");
+    for(const reason of r.reasons)append(conditions,"p","",prettyReason(reason));
+    for(const missing of r.missing_fields||[])append(conditions,"p","",missing==="local_device_evidence"?"缺少本地设备身份历史证据":("缺失字段："+missing));
+    const action=append(row,"div","");
+    if(r.summary)link(action,r.id,"查看 JSON ↗");else append(action,"span","muted","不可预览");
+  }
+  if(!records.length){const empty=append(list,"div","empty");append(empty,"h2","","暂无该状态的记录");}
+}
+function render(){
+  all("[data-tab]").forEach(b=>{b.classList.toggle("on",b.dataset.tab===state.tab);b.setAttribute("aria-pressed",b.dataset.tab===state.tab);});
+  $("#board").hidden=state.tab!=="live";$("#insights").hidden=state.tab!=="live";
+  $("#review").hidden=state.tab!=="review";$("#history").hidden=state.tab!=="history";
+  $("#title").textContent=state.tab==="review"?"社区审核记录":state.tab==="history"?"M1 Max 工程历史":"社区性能排行榜";
+  $("#subtitle").textContent=state.tab==="review"?"本地人工审核台账，保留不合格与撤回记录。":state.tab==="history"?"原始工程观察独立于统一基准排名。":"真实公开权重实测。按相同模型、引擎、请求与缓存条件分组。";
+  if(state.tab==="live")renderLive();
+  if(state.tab==="review")renderReview();
+}
+function join(){
+  const d=showModal("参与社区共测");
+  append(d,"span","pill","本地预览 · 无上传功能");
+  append(d,"p","","使用固定公开配方完成至少五次有效冷、热请求，生成可审查的 JSON 摘要。");
+  const textarea=append(d,"textarea","");textarea.rows=4;textarea.readOnly=true;
+  textarea.value=".venv/bin/python -m dev.benchmarks.submission json64 RUN_DIRECTORY --output submission.json\n.venv/bin/python -m dev.benchmarks.submission validate submission.json";
+  append(d,"p","","请检查公开设备规格、模型指纹及缓存条件。只分享经过检查的摘要文件，保留原始日志在本机。");
+  const copy=append(d,"button","btn","复制导出命令");
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(textarea.value);copy.textContent="已复制";}catch{textarea.select();copy.textContent="已选中，请手动复制";}};
+}
+$("#join").onclick=join;
+$("#rules").onclick=()=>{
+  const d=showModal("社区排名与审核规则");
+  for(const [heading,text] of [
+    ["01 统一比较条件","按公开模型及草稿指纹、引擎构建、请求摘要、量化、KV、上下文、并发、视觉、ANE、内存预算和实际缓存/token 数分组。"],
+    ["02 有效成绩","每个记录至少 5 个有效测量。通过正确性检查的速度参与中位数，失败及预热保留。客户端端到端延迟独立显示。"],
+    ["03 配置与并列","同一芯片、GPU、内存、OS 和电源配置的独立有效试次合并。按两位小数的解码中位数排名，相同成绩并列，只有一个配置时展示观察值。"],
+    ["04 人工审核","批准绑定摘要指纹。相同或部分重叠的有效试次不能重复进入榜单。可撤回记录、审核修订后的摘要。历史记录不参与排名。"]
+  ]){append(d,"h3","",heading);append(d,"p","",text);}
+};
+$("#close").onclick=()=>$("#modal").close();
+all("[data-tab]").forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
+all("[data-cache]").forEach(b=>b.onclick=()=>{state.cache=b.dataset.cache;state.group="";renderLive();});
+$("#workload").onchange=e=>{state.workload=e.target.value;state.group="";renderLive();};
+$("#group").onchange=e=>{state.group=e.target.value;renderLive();};
+$("#chip").onchange=renderLive;$("#memory").onchange=renderLive;
+$("#review-filter").onchange=renderReview;
+render();
+</script>
+</body>
+</html>
