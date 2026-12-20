@@ -38,8 +38,14 @@ jobs:
         run: |
           python3.12 -B dev/tools/check_architecture.py
           git diff --check "$(git hash-object -t tree /dev/null)" HEAD
+      - name: Install benchmark validation dependencies
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/benchmark-venv"
+          "$RUNNER_TEMP/benchmark-venv/bin/python" -m pip install --disable-pip-version-check -c install/requirements.txt jsonschema
       - name: Run model-free benchmark tests
-        run: python3.12 -B -m unittest dev.tests.tools.test_abba dev.tests.tools.test_serving_benchmark dev.tests.tools.test_json64_benchmark dev.tests.tools.test_benchmark_submission dev.tests.tools.test_community_leaderboard
+        run: |
+          "$RUNNER_TEMP/benchmark-venv/bin/python" -c "import jsonschema"
+          "$RUNNER_TEMP/benchmark-venv/bin/python" -B -m unittest dev.tests.tools.test_abba dev.tests.tools.test_serving_benchmark dev.tests.tools.test_json64_benchmark dev.tests.tools.test_benchmark_submission dev.tests.tools.test_community_leaderboard
 
   # Keep the extended suite for the original branches and manual runs.
   # Build Splash M1 Turbo covers the native profiler on Turbo PRs and pushes.

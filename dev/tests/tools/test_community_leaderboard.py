@@ -54,7 +54,9 @@ def eligible(doc, identifier, phase="cold", replaces=None):
 class RankingTests(unittest.TestCase):
     def test_two_device_configs_tie_and_third_rank(self):
         a = synthetic_summary([80, 82, 84, 86, 88], chip="Apple M1 Max", gpu=24)
-        b = synthetic_summary([82, 83, 84, 85, 86], chip="Apple M2 Max", gpu=30)
+        b = synthetic_summary(
+            [82, 83, 84, 85, 86], chip="Apple M2 Max", gpu=30, offset=100
+        )
         c = synthetic_summary([70, 71, 72, 73, 74], chip="Apple M1 Pro", gpu=16)
         groups, rejected = leaderboard.rank_candidates(
             [
@@ -177,6 +179,29 @@ class RankingTests(unittest.TestCase):
         item, reason = leaderboard.candidate(b, "cold", entry("synthetic-repeated", b))
         self.assertIsNone(item)
         self.assertEqual(reason, "duplicate_samples_within_run")
+
+    def test_copied_trials_cannot_create_another_hardware_rank(self):
+        a = synthetic_summary([80, 82, 84, 86, 88])
+        b = copy.deepcopy(a)
+        b["hardware"]["chip"] = "Apple M2 Max"
+        b["hardware"]["gpu_cores"] = 30
+        groups, rejected = leaderboard.rank_candidates(
+            [eligible(a, "synthetic-a"), eligible(b, "synthetic-copy")]
+        )
+        self.assertEqual(len(groups[0]["configs"]), 1)
+        self.assertIsNone(groups[0]["configs"][0]["rank"])
+        self.assertEqual(rejected[0][2], "duplicate_submission")
+
+    def test_old_or_elevated_thermal_evidence_cannot_be_ranked(self):
+        doc = synthetic_summary([80, 82, 84, 86, 88])
+        doc["review"].pop("thermal_state")
+        item, reason = leaderboard.candidate(doc, "cold", entry("synthetic-old", doc))
+        self.assertIsNone(item)
+        self.assertEqual(reason, "thermal_evidence_required")
+        doc["review"]["thermal_state"] = "non_nominal"
+        item, reason = leaderboard.candidate(doc, "cold", entry("synthetic-hot", doc))
+        self.assertIsNone(item)
+        self.assertEqual(reason, "thermal_evidence_required")
 
     def test_withdrawn_samples_only_explicitly_replaced(self):
         a = synthetic_summary([80, 82, 84, 86, 88])
@@ -307,6 +332,33 @@ class LocalReviewTests(unittest.TestCase):
         board, _ = leaderboard.build_board(manifest, self.root)
         self.assertEqual(board["groups"], [])
         self.assertIn("synthetic", board["reviews"][0]["reasons"])
+
+    def test_reviewed_only_output_excludes_unadmitted_records(self):
+        good = synthetic_summary([80, 82, 84, 86, 88])
+        other = synthetic_summary([90, 91, 92, 93, 94], offset=100)
+        entries = []
+        for identifier, doc, status in [
+            ("synthetic-a", good, "approved"),
+            ("synthetic-copy", good, "approved"),
+            ("synthetic-pending", other, "pending"),
+            ("synthetic-rejected", other, "rejected"),
+            ("synthetic-withdrawn", other, "withdrawn"),
+        ]:
+            self.save(identifier, doc)
+            entries.append(entry(identifier, doc, status))
+        output = self.root / "reviewed-only"
+        leaderboard.render(
+            {"version": 1, "entries": entries}, self.root, output, reviewed_only=True
+        )
+        files = sorted(
+            str(p.relative_to(output)) for p in output.rglob("*") if p.is_file()
+        )
+        self.assertEqual(files, ["Leaderboard.md", "summaries/synthetic-a.json"])
+        markdown = (output / "Leaderboard.md").read_text()
+        self.assertIn("synthetic-a", markdown)
+        self.assertNotIn("Local review ledger", markdown)
+        for item in entries[1:]:
+            self.assertNotIn(item["id"], markdown)
 
     def test_deterministic_markdown_and_html_preview(self):
         a = synthetic_summary([80, 82, 84, 86, 88])

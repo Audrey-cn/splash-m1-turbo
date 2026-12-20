@@ -50,8 +50,10 @@ for review of its measurements.
   visible. An observed cache mismatch is excluded from that group's speed
   samples. Invalid or unavailable values are represented as null and cannot
   enter the speed calculation.
-- Local evidence flags and missing comparison fields. Only a verified public
-  JSON64 recipe with the required evidence and at least five eligible
+- Local evidence flags, coarse thermal state (`nominal`, `non_nominal`, or
+  `unknown`) and missing comparison fields. Only a verified public JSON64
+  recipe with normal memory-pressure evidence, nominal thermal state at trial
+  startup, the other required evidence and at least five eligible
   samples in a group can enter that group's manual review. A recorded result
   remains a self-reported measurement until reviewed.
 
@@ -78,8 +80,10 @@ failure categories and statistics are appropriate to share. Review the
 `missing_fields` and `eligible_groups_for_review` lists. The device
 pseudonym used by same-Mac comparison remains in the original private
 records; older records may lack this evidence and be exported with
-insufficient-evidence flags. A schema-valid export is not automatically
-eligible for ranking.
+insufficient-evidence flags. Older summary files without thermal-state
+evidence remain readable and need to be exported again from their raw records
+before leaderboard admission. A schema-valid export alone cannot establish
+eligibility for ranking.
 
 If satisfied, attach only the reviewed JSON summary to the appropriate
 repository discussion or issue manually. There is no uploader or online

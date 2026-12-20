@@ -485,6 +485,9 @@
         "public_recipe_verified": {
           "type": "boolean"
         },
+        "thermal_state": {
+          "enum": ["nominal", "non_nominal", "unknown"]
+        },
         "local_evidence": {
           "type": "object",
           "properties": {

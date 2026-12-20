@@ -119,6 +119,7 @@
   },
   "review": {
     "public_recipe_verified": true,
+    "thermal_state": "unknown",
     "local_evidence": {
       "cold": false,
       "warm": false

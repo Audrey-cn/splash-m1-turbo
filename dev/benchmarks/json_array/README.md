@@ -74,7 +74,7 @@ profile, including the tokenizer and weight digests, before measuring.
 
 ## 3. Measure five cold/warm pairs
 
-Connect AC power, record the power mode, close competing workloads if practical, and keep the power configuration constant throughout the run. The runner records allowlisted hardware/OS/power/memory details, process startup time and build identity. It opens a new loopback port for each trial, only sends the versioned synthetic request, and owns the process group it stops.
+Connect AC power, record the power mode, close competing workloads if practical, and keep the power configuration constant throughout the run. Start with nominal thermal state. The strict gate requires nominal thermal state at every recorded trial start and normal memory-pressure evidence at the recorded checkpoints; measurements under elevated thermal state remain available for diagnosis. The runner records allowlisted hardware/OS/power/memory details, process startup time and build identity. It opens a new loopback port for each trial, only sends the versioned synthetic request, and owns the process group it stops.
 
 ```zsh
 .venv/bin/python dev/benchmarks/json_array/benchmark.py run \
@@ -112,7 +112,7 @@ python3.12 dev/benchmarks/json_array/benchmark.py summarize /path/to/new-local-j
 The gate rechecks the actual saved responses, model and engine provenance,
 request/workload identity, launch settings, local Mac/OS/power evidence,
 separate cache directories, observed prompt-cache counts and completion
-token counts. Both groups need at least five valid samples. It emits
+token counts. Both groups need at least five valid samples and nominal thermal-state evidence. It emits
 `MISMATCH` or `INSUFFICIENT` and returns 1 when a comparison cannot be
 admitted. A passing gate means the recorded configuration and samples are
 comparable on the same Mac; a timing verdict requires a controlled performance
@@ -147,3 +147,6 @@ Keep failures and discarded pilots as separate raw records. Before posting bench
 
 Use the [local submission exporter](../submission.md) to produce a small,
 schema-validated JSON preview. Review that file before manually sharing it.
+
+See [Contributing](../../../CONTRIBUTING.md#contribute-a-benchmark-result)
+for the community submission workflow and the separate compatibility reports.

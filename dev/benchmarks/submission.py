@@ -470,6 +470,7 @@ def make_summary(
     device_evidence,
     complete,
     failure_kind=None,
+    thermal_state="unknown",
 ):
     summary = {
         "schema_version": VERSION,
@@ -509,6 +510,7 @@ def make_summary(
     ]
     summary["review"] = {
         "public_recipe_verified": verified_recipe,
+        "thermal_state": thermal_state,
         "local_evidence": {
             group: bool(local_checks.get(group)) for group in ("cold", "warm")
         },
@@ -552,6 +554,7 @@ def export_json64(run, attempts):
         checks,
         bool(digest(mapping(run.get("host_before")).get("machine_id"))),
         complete,
+        thermal_state=comparison.thermal_evidence(all_trials),
     )
 
 
@@ -649,6 +652,7 @@ def summary_consistent(document):
         document["record_kind"] == "recorded"
         and document["run_status"] == "complete"
         and review["public_recipe_verified"]
+        and review.get("thermal_state", "nominal") == "nominal"
         and not review["missing_fields"]
         and review["local_evidence"][group]
         and document["groups"][group]["valid"] >= 5

@@ -149,6 +149,8 @@ def group_key(doc, phase, tokens):
 
 def candidate(doc, phase, entry):
     review = doc["review"]
+    if review.get("thermal_state") != "nominal":
+        return None, "thermal_evidence_required"
     if (
         doc["record_kind"] != "recorded"
         or doc["benchmark_type"] != "json64"
@@ -234,11 +236,11 @@ def rank_candidates(candidates, withdrawn=()):
     """Aggregate reviewed repetitions by hardware configuration, then rank."""
     blocked = {}
     for item in withdrawn:
-        revoked = blocked.setdefault((item["group_id"], item["config_id"]), {})
+        revoked = blocked.setdefault(item["group_id"], {})
         revoked[item["id"]] = set(item["sample_ids"])
     used, groups, rejected = {}, {}, []
     for item in sorted(candidates, key=lambda x: (x["id"], x["group_id"])):
-        key = (item["group_id"], item["config_id"])
+        key = item["group_id"]
         samples = set(item["sample_ids"])
         if any(
             samples & revoked
@@ -336,6 +338,7 @@ def review_counts(doc):
         ),
         "missing_fields": doc["review"]["missing_fields"],
         "eligible_groups": doc["review"]["eligible_groups_for_review"],
+        "thermal_state": doc["review"].get("thermal_state", "unknown"),
         "workload": doc["workload"],
     }
 
@@ -412,11 +415,13 @@ def build_board(manifest, directory):
     return {"version": 1, "groups": groups, "reviews": reviews}, documents
 
 
-def markdown(board):
+def markdown(board, *, reviewed_only=False):
     lines = [
         "# Splash M1 Turbo · Community benchmark",
         "",
-        "Local preview. Review required before publishing. Ranks are within a comparable group only.",
+        "Ranks are within a comparable group only."
+        if reviewed_only
+        else "Local preview. Review required before publishing. Ranks are within a comparable group only.",
         "",
     ]
     if not board["groups"]:
@@ -458,6 +463,8 @@ def markdown(board):
                 f" | {row['valid']}/{row['attempts']} | {row['failed']}/{row['warmups']} | {f'{elapsed:.1f}' if elapsed is not None else '—'} | {sources} |"
             )
         lines.append("")
+    if reviewed_only:
+        return "\n".join(lines) + "\n"
     lines += [
         "## Local review ledger",
         "",
@@ -471,21 +478,30 @@ def markdown(board):
             else review["id"]
         )
         counts = f"{review['valid']}/{review['attempts']}" if review["summary"] else "—"
+        notes = list(review["reasons"])
+        if review["summary"] and review.get("thermal_state") != "nominal":
+            notes.append("thermal_state=" + review.get("thermal_state", "unknown"))
         lines.append(
-            f"| {label} | {review['status']} | {counts} | {', '.join(review['accepted_groups']) or '—'} | {', '.join(review['reasons']) or '—'} |"
+            f"| {label} | {review['status']} | {counts} | {', '.join(review['accepted_groups']) or '—'} | {', '.join(notes) or '—'} |"
         )
     return "\n".join(lines) + "\n"
 
 
-def render(manifest, directory, output):
+def render(manifest, directory, output, *, reviewed_only=False):
     board, documents = build_board(manifest, directory)
     output.mkdir(parents=True, exist_ok=False)
     links = output / "summaries"
     links.mkdir()
+    admitted = {item["id"] for item in board["reviews"] if item["accepted_groups"]}
     for name, document in documents.items():
-        write_json(links / (name + ".json"), document)
+        if not reviewed_only or name in admitted:
+            write_json(links / (name + ".json"), document)
+    (output / "Leaderboard.md").write_text(
+        markdown(board, reviewed_only=reviewed_only), encoding="utf-8"
+    )
+    if reviewed_only:
+        return board
     write_json(output / "board.json", board)
-    (output / "Leaderboard.md").write_text(markdown(board), encoding="utf-8")
     # Escape script termination even though summary fields already have a schema.
     embedded = (
         json.dumps(board, ensure_ascii=False, allow_nan=False)
@@ -558,6 +574,11 @@ def main(argv=None):
         sub.add_argument("--submissions", type=Path, required=True)
         if action == "build":
             sub.add_argument("--output", type=Path, required=True)
+            sub.add_argument(
+                "--reviewed-only",
+                action="store_true",
+                help="Write only Markdown and admitted summaries for manual publication review",
+            )
         else:
             sub.add_argument("--id", required=True)
             sub.add_argument("--file")
@@ -574,7 +595,12 @@ def main(argv=None):
             update_review(args)
             print("Local review ledger updated.")
         else:
-            board = render(read_manifest(args.manifest), args.submissions, args.output)
+            board = render(
+                read_manifest(args.manifest),
+                args.submissions,
+                args.output,
+                reviewed_only=args.reviewed_only,
+            )
             print(f"Local preview created: {len(board['groups'])} comparable groups.")
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
         print(

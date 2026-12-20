@@ -25,6 +25,9 @@ cache state and correctness evidence. Inspect failure counts, all eligible
 trials, and the missing-fields list. Compare against already reviewed records
 and request a fresh run when results or origin are uncertain. The schema and
 arithmetic checks cannot independently establish who produced a measurement.
+Check the conditions and any competing-system workload before approval; the
+recorded thermal state and memory-pressure checkpoints alone cannot establish
+that a run was idle throughout.
 
 After reviewing the evidence, change the status to `approved` or `rejected`:
 
@@ -48,7 +51,10 @@ when the board is regenerated. Keep review operations serialized.
   token counts. A source-only documentation commit does not split a group when
   its engine bytes and other comparison fields remain unchanged.
 - A complete recorded JSON64 submission needs at least five valid trials in
-  each admitted group, verified local evidence and all comparison fields.
+  each admitted group, verified local evidence, nominal thermal-state
+  evidence and all comparison fields. Elevated thermal state remains visible
+  for diagnosis; an older summary without the thermal-state field must be
+  exported again from the original local records.
   Incorrect, failed, unchecked, warm-up and cache-mismatched observations
   are excluded from scoring. Counts and ranges remain visible.
 - Each public hardware configuration includes chip, GPU cores, RAM, macOS
@@ -59,9 +65,10 @@ when the board is regenerated. Keep review operations serialized.
   median at two decimal places, using competition ranks for ties. A group
   with one configuration shows an observation with no rank. Empty groups
   show an invitation to contribute. Client latency is a separate metric.
-- For a given comparable group and hardware configuration, identical valid
+- Within a comparable group, identical valid
   trial fingerprints (all exported measurement fields except the trial label)
-  identify repeat submissions even when trials are reordered or renumbered.
+  identify repeat submissions even when trials are reordered, renumbered or
+  attributed to different hardware.
   Partial overlap excludes the duplicate contribution for that group.
   Identical trials inside one run are also rejected. Approved records are
   processed in stable identifier order. Automated detection covers exact
@@ -106,3 +113,26 @@ Open `http://127.0.0.1:8000/`. The output directory must be new. Preview
 has no external asset dependencies or upload endpoint. The local output
 contains a review ledger including pending and rejected sanitized records;
 review all generated files and permitted credit before any public use.
+
+## Prepare a reviewed table for community sharing
+
+For the first public version, generate a separate, reviewed-only directory
+rather than using the maintainer preview. It contains `Leaderboard.md` and
+only the summaries admitted to at least one group. Pending, rejected,
+withdrawn, duplicate and otherwise unadmitted records are omitted, including
+references to their identifiers and optional account credit. An approved
+summary that admits one cache group retains the sanitized evidence for its
+other group, including any failures. No local review ledger is included.
+
+```sh
+.venv/bin/python -m dev.benchmarks.leaderboard build \
+  --manifest review.json --submissions submissions \
+  --output leaderboard-reviewed --reviewed-only
+```
+
+Before any publication, confirm that contributors explicitly agreed to share
+the admitted summaries, check the staged files and links, and inspect the
+optional attribution. Review the generated Markdown and summaries together.
+Keep the local manifest and raw measurements in maintainer storage. The
+maintainer can use the same command after accepting a new submission or
+processing a withdrawal to generate an updated table.

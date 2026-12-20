@@ -252,6 +252,16 @@ class Json64ComparisonTests(unittest.TestCase):
             self.assertTrue(result["comparable"], result["problems"])
             self.assertEqual(result["valid_samples"], {"A": 5, "B": 5})
 
+    def test_elevated_thermal_state_is_not_comparable(self):
+        a, ar = self.fixture()
+        b, br = self.fixture()
+        for trial in b["trial_records"]:
+            trial["thermal_state"] = "fair"
+        result = comparison.compare(a, ar, "cold", b, br, "cold")
+        self.assertFalse(result["comparable"])
+        self.assertIn("B: MISMATCH non-nominal thermal state", result["problems"])
+        self.assertEqual(result["valid_samples"], {"A": 5, "B": 5})
+
     def test_old_device_record_and_different_cache_are_refused(self):
         a, ar = self.fixture()
         b, br = self.fixture()

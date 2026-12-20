@@ -142,7 +142,7 @@ const reasonLabels = {
   insufficient_samples:"有效样本不足五次",
   invalid_eligible_samples:"有效性字段不符合要求",
   mixed_token_counts:"实测 Token 数不一致",
-  missing_comparison_fields:"缺少比较字段"
+  missing_comparison_fields:"缺少比较字段", thermal_evidence_required:"缺少正常热状态证据"
 };
 const phaseName = c => c === "cold" ? "冷缓存" : "热缓存";
 const workloadName = w => w === "json64-schema-v1" ? "JSON64 · Schema" : w === "json64-v1" ? "JSON64 · 原始请求" : "未知";
@@ -254,7 +254,7 @@ function renderLive() {
   $("#valid-count").textContent=valid+" / "+attempts;
   const badge=$("#badge"); badge.className="pill "+(configs.length>1?"green":"observation");
   badge.textContent=configs.length>1?"同组排名":configs.length===1?"单一配置观察":"暂无已审核结果";
-  $("#hint").textContent=configs.length===1?"两次独立重复测试合并为一个设备配置，等待另一可比配置。":configs.length>1?"按有效解码中位数排序，排名保留完整配置组口径。":"欢迎使用固定公开配方参与共测。";
+  $("#hint").textContent=configs.length===1?configs[0].sources.length+" 份审核通过的测试合并为一个设备配置，等待另一可比配置。":configs.length>1?"按有效解码中位数排序，排名保留完整配置组口径。":"欢迎使用固定公开配方参与共测。";
   const context=$("#context");context.replaceChildren();
   if(group){
     const key=group.key,s=key.settings;
@@ -320,6 +320,8 @@ function renderReview(){
     const conditions=append(row,"div","");
     append(conditions,"strong","",r.accepted_groups.length?r.accepted_groups.map(phaseName).join(" / ")+" 已准入":"未入榜");
     for(const reason of r.reasons)append(conditions,"p","",prettyReason(reason));
+    if(r.thermal_state==="non_nominal")append(conditions,"p","","测试期间检测到非正常热状态");
+    if(r.thermal_state==="unknown")append(conditions,"p","","缺少正常热状态记录");
     for(const missing of r.missing_fields||[])append(conditions,"p","",missing==="local_device_evidence"?"缺少本地设备身份历史证据":("缺失字段："+missing));
     const action=append(row,"div","");
     if(r.summary)link(action,r.id,"查看 JSON ↗");else append(action,"span","muted","不可预览");

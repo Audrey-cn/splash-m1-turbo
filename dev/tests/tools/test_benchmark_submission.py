@@ -109,6 +109,15 @@ class SubmissionTests(unittest.TestCase):
         self.assertIsNone(result["trials"][0]["client_ttft_ms"])
         inspect_no_secret(self, result)
 
+    def test_non_nominal_thermal_measurements_are_preserved_but_not_admitted(self):
+        run, rows = json64_fixture()
+        run["trial_records"][0]["thermal_state"] = "fair"
+        result = submission.export_json64(run, rows)
+        self.assertEqual(result["groups"]["cold"]["valid"], 5)
+        self.assertEqual(result["groups"]["warm"]["valid"], 5)
+        self.assertEqual(result["review"]["thermal_state"], "non_nominal")
+        self.assertEqual(result["review"]["eligible_groups_for_review"], [])
+
     def test_privacy_allowlist_and_untrusted_identifiers(self):
         run, rows = json64_fixture()
         path = "/Users/" + SECRET + "/models/private-weight"

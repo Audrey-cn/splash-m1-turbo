@@ -61,6 +61,17 @@ def model_fields(run, profile, role, problems):
     }
 
 
+def thermal_evidence(trials):
+    if not isinstance(trials, list) or not trials:
+        return "unknown"
+    states = [
+        row.get("thermal_state") if isinstance(row, dict) else None for row in trials
+    ]
+    if any(state in ("fair", "serious", "critical") for state in states):
+        return "non_nominal"
+    return "nominal" if all(state == "nominal" for state in states) else "unknown"
+
+
 def evidence(run, attempts, group):
     """Re-evaluate the actual replies rather than trust the saved summary."""
     problems = []
@@ -97,11 +108,10 @@ def evidence(run, attempts, group):
         for row in trial_records
     ):
         problems.append("INSUFFICIENT completed, identity-verified server trials")
-    if any(
-        row.get("thermal_state") in ("serious", "critical") for row in trial_records
-    ):
-        problems.append("MISMATCH thermal pressure: serious or critical")
-    elif any(not row.get("thermal_state") for row in trial_records):
+    thermal = thermal_evidence(trial_records)
+    if thermal == "non_nominal":
+        problems.append("MISMATCH non-nominal thermal state")
+    elif thermal == "unknown":
         problems.append("INSUFFICIENT trial thermal state")
 
     request = run.get("request")
