@@ -104,3 +104,9 @@ After startup, [send a local request and inspect the timing fields](M1_MAX_TURBO
 - [Latest release](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) includes the prebuilt Apple Silicon engine and benchmark tooling in the source archives. Model weights are separate. The [source launcher](install/launcher.py) uses `build/splash`.
 - [MLX distillation code](dev/tools/dflash2_distill/train_dflash2.py) requires local paths, corpus and captured traces. The `uncen-v1` checkpoint is unavailable.
 - [Full documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
+
+## Maintainer’s note on open research
+
+I oppose [Anthropic’s different rules for public and internal models in LLM pretraining research](https://www.anthropic.com/news/expanding-safeguards-ai-research). I ask Anthropic and those acting on its behalf to refrain from using this project for training, evaluation, or improving Claude and Claude Code.
+
+This is a voluntary request from the maintainer. It changes no license, grants no additional rights, and does not restrict independent developers’ choice of tools.

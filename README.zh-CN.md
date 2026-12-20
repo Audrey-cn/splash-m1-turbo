@@ -104,3 +104,9 @@ export SPLASH_ANE_MIXER=0
 - [最新 Release](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) 提供 Apple Silicon 预编译引擎包，基准工具包含在源码归档中，模型权重需另备。[源码启动器](install/launcher.py) 使用 `build/splash`。
 - [MLX 蒸馏代码](dev/tools/dflash2_distill/train_dflash2.py) 需要调整本地路径并准备语料与采集数据，未附 `uncen-v1` 权重。
 - [完整文档](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [许可证](LICENSE)
+
+## 维护者立场 · 开放研究
+
+我反对 [Anthropic 对语言模型预训练研究采取的内外差别政策](https://www.anthropic.com/news/expanding-safeguards-ai-research)。我请求 Anthropic 及代表其行事的组织和个人自愿停止将本项目用于模型训练、评测或改进 Claude 和 Claude Code。
+
+这是我作为维护者的个人请求，不改变现有授权，不授予额外权利，也不限制独立开发者选择工具。
