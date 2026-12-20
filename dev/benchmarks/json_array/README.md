@@ -66,6 +66,12 @@ export HF_HUB_DISABLE_IMPLICIT_TOKEN=1
 
 The benchmark verifies the downloaded weight and configuration digests before starting the offline local installer. The runner rejects a mismatched engine/metallib. The pinned release archive contains the native engine and its library; use the matching source checkout for the Python serving code. A different source build can be tested using its own versioned profile and recorded build identity.
 
+If Hugging Face downloads are unavailable, the
+[ModelScope mirror](https://modelscope.cn/models/mlx-community/Qwen4-35B-A3B-4bit)
+at commit `40ce256aaa190ebdccc9b04cdacebfd1c1617181` has the same target
+weight and configuration files. Verify every file against the original
+profile, including the tokenizer and weight digests, before measuring.
+
 ## 3. Measure five cold/warm pairs
 
 Connect AC power, record the power mode, close competing workloads if practical, and keep the power configuration constant throughout the run. The runner records allowlisted hardware/OS/power/memory details, process startup time and build identity. It opens a new loopback port for each trial, only sends the versioned synthetic request, and owns the process group it stops.
