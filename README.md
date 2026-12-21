@@ -15,6 +15,8 @@
 
 Measurements above come from one 24-core M1 Max. See the workload results and evidence below for the measurement conditions.
 
+[Choose a hardware report, benchmark submission or offline test](CONTRIBUTING.md#join-in)
+
 ## Community benchmarks
 
 **[v1.8.1-m1-turbo](https://github.com/Audrey-cn/splash-m1-turbo/releases/tag/v1.8.1-m1-turbo)** introduces a repeatable public benchmark workflow using the existing v1.8.0 native engine.

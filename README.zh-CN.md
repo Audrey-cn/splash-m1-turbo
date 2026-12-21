@@ -15,6 +15,8 @@
 
 以上数据来自同一台 24 核 GPU 的 M1 Max，具体测试条件见下方各项结果和证据。
 
+[参与 Splash · 硬件反馈、跑分投稿、离线测试](CONTRIBUTING.md#join-in)
+
 ## 社区共测
 
 **[v1.8.1-m1-turbo](https://github.com/Audrey-cn/splash-m1-turbo/releases/tag/v1.8.1-m1-turbo)** 加入可复测的公开基准流程，继续使用 v1.8.0 的原生引擎。

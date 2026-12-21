@@ -4,6 +4,18 @@ Issues are welcome here: bugs, model requests, and questions about running
 Splash on your machine. Include the Splash version, the Mac and macOS version,
 and the model you were serving.
 
+## Join in
+
+已有相同场景时，直接在对应讨论补充结果。English and Chinese are welcome. Check for an active PR first. Leave out private paths, tokens, prompts and raw logs.
+
+| What you can try | Where | What helps |
+| --- | --- | --- |
+| M1 or M2 compatibility · 设备兼容 | [#4](https://github.com/Audrey-cn/splash-m1-turbo/issues/4) | Give chip, memory, macOS, Splash version, model and first failure or success. 无需完整跑分。 |
+| JSON64 results · 提交成绩 | [#10](https://github.com/Audrey-cn/splash-m1-turbo/issues/10) | Follow the README export steps and inspect the summary before posting. 只提交检查过的摘要，审核后才可能入榜。 |
+| Benchmark design · 方法讨论 | [#2](https://github.com/Audrey-cn/splash-m1-turbo/issues/2) | Name one variable, how to hold it fixed and why it affects comparison. 说明哪些结果不宜比较。 |
+
+**No Apple Silicon or model weights?** After the Python setup below, run `.venv/bin/python -B -m unittest dev.tests.tools.test_community_leaderboard` from the repository root. Try a synthetic tie or withdrawal and compare the ranks. 离线夹具不能作为真机成绩提交。
+
 ## Open a pull request
 
 Create a branch from `m1-turbo` and select **Audrey-cn/splash-m1-turbo**
