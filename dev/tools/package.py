@@ -45,6 +45,8 @@ COMPLETION_FILES = (
 SERVER_FILES = (
     "__init__.py",
     "server.py",
+    "agent_budget.py",
+    "agent_intent.py",
     "backend.py",
     "constraints.py",
     "output.py",

@@ -28,3 +28,7 @@ Keep the same tool set and order for a session where possible. Update it
 immediately when a capability changes. For performance comparisons hold the
 tools, history, selected calls and results fixed and compare newly processed
 tokens, branch latency and exact answers alongside cold-start time.
+
+For agents that select a named function for explicit user commands, see
+[client-side tool choice](agent-intent.md). Keep declarations in the same
+order for both automatic and named choices.

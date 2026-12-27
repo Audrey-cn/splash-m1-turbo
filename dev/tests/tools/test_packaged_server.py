@@ -41,7 +41,7 @@ class PackagedServerTests(unittest.TestCase):
                     "-I",
                     "-c",
                     "import math, os, sys; sys.path.insert(0, os.getcwd()); "
-                    "from server import server, documents; "
+                    "from server import server, documents, agent_budget, agent_intent; "
                     "budget = documents.DocumentBudget(deadline=math.inf); "
                     "pages = documents.pdf_content(sys.stdin.read(), budget=budget); "
                     "print(pages[0]['text'])",
