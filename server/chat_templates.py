@@ -332,7 +332,8 @@ class ChatTemplates:
         tokenizer defines. opens_own_message: the model opens its own
         message (ChatFormat.opens_own_message), so its templates' generation
         prompt is empty."""
-        if override is not None:
+        self.overridden = override is not None
+        if self.overridden:
             named = {None: override}
         else:
             defined = tokenizer.chat_template

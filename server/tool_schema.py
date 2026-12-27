@@ -1472,6 +1472,64 @@ def normalize_tools(tools, tool_choice, parallel, namespaces=None, system_tools=
     return offered, policy
 
 
+_FUNCTION_KEYS = ("name", "description", "parameters", "strict")
+_SCHEMA_KEYS = ("type", "description", "properties", "required", "additionalProperties")
+
+
+def _render_schema(schema):
+    """Order schema keys only. Keep literal data and every array in order."""
+    if not isinstance(schema, dict):
+        return schema
+    ordered = {}
+    for key in (*_SCHEMA_KEYS, *sorted(schema.keys() - _SCHEMA_KEYS)):
+        if key not in schema:
+            continue
+        value = schema[key]
+        if key in SCHEMA_MAP_KEYWORDS and isinstance(value, dict):
+            value = {k: _render_schema(value[k]) for k in sorted(value)}
+        elif key in SUBSCHEMA_KEYWORDS:
+            if isinstance(value, list):
+                value = [_render_schema(item) for item in value]
+            else:
+                value = _render_schema(value)
+        ordered[key] = value
+    return ordered
+
+
+def stable_render_tools(tools):
+    """Return a deterministic prompt view of validated plain functions.
+
+    A strict grammar emits arguments in declaration order. Preserve the whole
+    list for it, extensions, ambiguous names and overly deep advisory schemas.
+    No request contributes declarations or ordering to another request.
+    """
+    by_name = {}
+    for tool in tools:
+        function = tool["function"]
+        name = function["name"]
+        if (
+            tool.keys() != {"type", "function"}
+            or function.keys() - _FUNCTION_KEYS
+            or not isinstance(function.get("description", ""), str)
+            or function.get("strict")
+            or name.casefold() in by_name
+        ):
+            return tools
+        by_name[name.casefold()] = function
+    result = []
+    for function in sorted(by_name.values(), key=lambda f: f["name"]):
+        ordered = {k: function[k] for k in _FUNCTION_KEYS if k in function}
+        if "parameters" in function:
+            schema = function["parameters"]
+            try:
+                _check_depth(schema, "tool schema")
+            except APIError:
+                return tools
+            ordered["parameters"] = _render_schema(schema)
+        result.append({"type": "function", "function": ordered})
+    return result
+
+
 def tool_grammar(policy, thinking, response_schema=None, *, chat_format):
     """The output grammar of a request whose tool calls are constrained, or
     whose tools stand beside a response schema: after the reasoning

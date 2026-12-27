@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import secrets
 import threading
 from contextlib import contextmanager
@@ -15,7 +16,7 @@ from . import images as image_input
 from . import protocol as wire
 from . import request_fields
 from .backend import Job, ReasoningRequest
-from .chat_format import REASONING_EFFORTS, named_effort
+from .chat_format import QWEN, REASONING_EFFORTS, named_effort
 from .chat_messages import normalize_messages, template_messages
 from .chat_templates import (
     LATER_SYSTEM_UNSUPPORTED,
@@ -43,6 +44,7 @@ from .tool_schema import (
     json_grammar,
     normalize_response_format,
     normalize_tools,
+    stable_render_tools,
     tool_grammar,
 )
 
@@ -220,6 +222,11 @@ class Frontend:
         # Probed at startup; requests choose among these, never the
         # tokenizer's own.
         self.chat_templates = chat_templates
+        self.stable_tools = (
+            os.environ.get("SPLASH_STABLE_TOOLS") == "1"
+            and chat_format == QWEN
+            and not chat_templates.overridden
+        )
         # The served family's: how its output reasons and calls tools.
         self.chat_format = chat_format
         # Sized by the first engine's context, which every relaunch asks for.
@@ -355,6 +362,8 @@ class Frontend:
         status["reasoning_switch"] = self.reasoning_switch
         status["reasoning_effort"] = self.reasoning_effort
         status["chat_template"] = self.chat_templates.status()
+        if self.stable_tools:
+            status["stable_tools"] = True
         with self.preparation_lock:
             status["frontend"] = {
                 "preparation_capacity": self.preparation_capacity,
@@ -746,6 +755,17 @@ class Frontend:
             tool_namespaces,
             system_tools=system_tools,
         )
+        # Preserve the original policy and grammar. Never move a declaration
+        # across message boundaries or reorder a named/aliased selection.
+        if (
+            self.stable_tools
+            and tools
+            and not system_tools
+            and not tool_namespaces
+            and not isinstance(body.get("tool_choice"), dict)
+            and body.get("splash_stable_tools", True) is True
+        ):
+            tools = stable_render_tools(tools)
         head_count = len(tools or ()) - sum(len(message["tools"]) for message in later)
         offset = head_count
         for message in later:
