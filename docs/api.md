@@ -78,6 +78,8 @@ Completions, text completions, Responses and Messages share these fields:
   which it cuts as the token limit does ([tool calls](#tool-calls)): no call of
   the output counts as made, and the finish reason is the stop; a cut
   structured answer is not validated.
+- `splash_require_full_output` requires context for the full requested output
+  ([planning a tool loop](agent-budget.md)).
 - `return_progress`, with `stream` true: prompt progress before the output
   ([output limits and streaming](#output-limits-and-streaming)).
 - `cache_salt`: a nonempty string. A request shares cached prompts, their
