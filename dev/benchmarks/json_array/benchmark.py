@@ -78,19 +78,96 @@ def positive_rate(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
-def evaluate(response, phase):
+def profile_prompt_n_kind(profile):
+    """Declare the counter contract before scoring a run, independent of its replies."""
+    tag = profile["release"]["tag"]
+    if not isinstance(tag, str) or not tag:
+        raise ValueError("missing release tag")
+    version = tag.removeprefix("v").split("-", 1)[0].split(".")
+    family = version[:2]
+    kind = profile.get("prompt_n_kind", "total")
+    if kind not in ("total", "processed"):
+        raise ValueError("profile must pin total or processed prompt_n")
+    if profile.get("workload") in ("json64-v1", "json64-schema-v1") or profile.get(
+        "id"
+    ) in (
+        "qwen4-json64-mlx4-dflash2-streamed-v1",
+        "qwen4-json64-schema-mlx4-dflash2-streamed-v1",
+    ):
+        if tag != "v1.8.0-m1-turbo" or kind != "total":
+            raise ValueError("the public v1 workloads require their 1.8 engine")
+    if kind == "processed" and not (profile.get("id") and profile.get("workload")):
+        raise ValueError("processed timings require a separate workload and profile")
+    if (family == ["1", "8"] and kind != "total") or (
+        family == ["1", "9"] and kind != "processed"
+    ):
+        raise ValueError("profile prompt_n contract conflicts with the engine release")
+    return kind
+
+
+def _prompt_counts(response, raw, cached, kind):
+    if not nonnegative_int(raw) or not nonnegative_int(cached):
+        raise ValueError("missing or invalid prompt_n/cache_n")
+    usage = response.get("usage", {})
+    metrics = response.get("metrics", {})
+    if not isinstance(usage, dict) or not isinstance(metrics, dict):
+        raise ValueError("invalid usage or metrics")
+    # Older timing-only fixtures are supported on the original v1 path.
+    # A new interpretation always requires an independent prompt total.
+    if "usage" not in response and kind == "total":
+        total = raw
+    else:
+        total = usage.get("prompt_tokens")
+    if not nonnegative_int(total) or not total or cached > total:
+        raise ValueError("missing or invalid independent prompt total")
+    processed = total - cached
+    if "total_tokens" in usage:
+        completion, combined = usage.get("completion_tokens"), usage["total_tokens"]
+        if not (
+            nonnegative_int(completion)
+            and nonnegative_int(combined)
+            and total + completion == combined
+        ):
+            raise ValueError("conflicting usage token totals")
+    for container, section, field, expected in (
+        (usage, "prompt_tokens_details", "cached_tokens", cached),
+        (metrics, "cache", "matched_tokens", cached),
+        (metrics, "prefill", "tokens", processed),
+    ):
+        if section in container:
+            record = container[section]
+            value = record.get(field) if isinstance(record, dict) else None
+            if not nonnegative_int(value) or value != expected:
+                raise ValueError(f"missing or conflicting {section}.{field}")
+    if raw not in (total, processed):
+        raise ValueError("prompt_n disagrees with both total and processed counts")
+    observed = "same" if not cached else "total" if raw == total else "processed"
+    if kind != "auto" and observed not in ("same", kind):
+        raise ValueError("prompt_n disagrees with the declared counter contract")
+    return total, processed, observed
+
+
+def evaluate(response, phase, *, prompt_n_kind=None):
+    """Infer counts from usage, retaining the 1.8 fallback for timing-only v1 data."""
     error = check_response(response)
-    timings = response.get("timings", {}) if isinstance(response, dict) else {}
+    data = response if isinstance(response, dict) else {}
+    timings = data.get("timings")
     if not isinstance(timings, dict):
         timings = {}
     cached, prompt = timings.get("cache_n"), timings.get("prompt_n")
+    if prompt_n_kind is None:
+        prompt_n_kind = "auto" if "usage" in data or "metrics" in data else "total"
+    if prompt_n_kind not in ("total", "processed", "auto"):
+        raise ValueError("invalid prompt_n contract")
     cache_class = "unknown"
-    if (
-        nonnegative_int(cached)
-        and nonnegative_int(prompt)
-        and 0 <= cached <= prompt
-        and prompt > 0
-    ):
+    count_error = None
+    try:
+        total, processed, observed = _prompt_counts(data, prompt, cached, prompt_n_kind)
+    except ValueError as exc:
+        total = processed = None
+        observed = "unknown"
+        count_error = str(exc)
+    else:
         if phase == "cold":
             cache_class = "cold" if cached == 0 else "unexpected-cache"
         elif phase == "warm":
@@ -110,6 +187,11 @@ def evaluate(response, phase):
         "cache_class": cache_class,
         "cache_n": cached,
         "prompt_n": prompt,
+        "prompt_n_kind": observed,
+        "prompt_count_error": count_error,
+        "prompt_tokens": total,
+        "cached_tokens": cached if total is not None else None,
+        "processed_tokens": processed,
         "predicted_n": predicted_count,
         "predicted_ms": predicted_ms,
         "prompt_ms": timings.get("prompt_ms"),
@@ -118,6 +200,9 @@ def evaluate(response, phase):
 
 
 def summarize(records, minimum=5):
+    kinds = {r.get("prompt_n_kind") for r in records} & {"total", "processed"}
+    if len(kinds) > 1:
+        raise ValueError("mixed prompt_n contracts require separate runs")
     groups = {}
     for group in ("cold", "warm"):
         matching = [r for r in records if r.get("cache_class") == group]
@@ -316,6 +401,7 @@ def stop_server(process):
 
 def run(args):
     profile = read_json(args.profile)
+    counter = profile_prompt_n_kind(profile)
     request_file = args.request.resolve()
     request = read_json(request_file)
     request_digest = sha256(request_file)
@@ -468,7 +554,9 @@ def run(args):
                                 args.request_timeout,
                             )
                             record["response"] = response
-                            record.update(evaluate(response, phase))
+                            record.update(
+                                evaluate(response, phase, prompt_n_kind=counter)
+                            )
                         except (
                             RuntimeError,
                             ValueError,
@@ -517,6 +605,17 @@ def main():
     check.add_argument("response", type=Path)
     summary = commands.add_parser("summarize")
     summary.add_argument("attempts", type=Path)
+    summary.add_argument(
+        "--prompt-n-kind",
+        choices=("total", "processed", "auto"),
+        default="total",
+        help="total for pinned v1, processed for 1.9, auto for offline diagnosis",
+    )
+    summary.add_argument(
+        "--show-counts",
+        action="store_true",
+        help="include per-response counter evidence",
+    )
     bench = commands.add_parser("run")
     bench.add_argument("--profile", type=Path, default=HERE / "profile.json")
     bench.add_argument("--request", type=Path, default=HERE / "request.json")
@@ -532,10 +631,36 @@ def main():
         print(error or "PASS: exact JSON array 1..64")
         return int(error is not None)
     if args.command == "summarize":
-        records = [
-            json.loads(line) for line in args.attempts.read_text().splitlines() if line
-        ]
-        print(json.dumps(summarize(records), indent=2))
+        records = []
+        with args.attempts.open(encoding="utf-8") as source:
+            for line in source:
+                if not line.strip():
+                    continue
+                saved = json.loads(line)
+                phase = saved.get("phase")
+                checked = evaluate(
+                    saved.get("response"), phase, prompt_n_kind=args.prompt_n_kind
+                )
+                records.append({"trial": saved.get("trial"), "phase": phase, **checked})
+        try:
+            result = summarize(records)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.show_counts:
+            fields = (
+                "trial",
+                "phase",
+                "prompt_n",
+                "cache_n",
+                "prompt_n_kind",
+                "prompt_tokens",
+                "cached_tokens",
+                "processed_tokens",
+                "prompt_count_error",
+                "cache_class",
+            )
+            result["counts"] = [{k: r[k] for k in fields} for r in records]
+        print(json.dumps(result, indent=2))
         return 0
     if args.pairs is not None and args.pairs < 1:
         parser.error("--pairs must be positive")

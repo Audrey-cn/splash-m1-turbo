@@ -145,9 +145,23 @@ def evidence(run, attempts, group):
         )
     ):
         problems.append("INSUFFICIENT separate cache directories for trials")
+    try:
+        counter = benchmark.profile_prompt_n_kind(profile)
+    except (KeyError, TypeError, ValueError):
+        problems.append("MISMATCH engine and prompt_n profile")
+        counter = None
+    # A cold response alone cannot distinguish the two timing contracts.
+    # Check the whole run before admitting even a cold-only comparison.
+    for attempt in attempts:
+        observed = benchmark.evaluate(attempt.get("response"), attempt.get("phase"))[
+            "prompt_n_kind"
+        ]
+        if observed in ("total", "processed") and observed != counter:
+            problems.append("MISMATCH prompt_n contract within run")
+            break
     eligible = []
     for row in group_rows:
-        checked = benchmark.evaluate(row.get("response"), group)
+        checked = benchmark.evaluate(row.get("response"), group, prompt_n_kind=counter)
         if (
             checked["correct"]
             and checked["cache_class"] == group
@@ -169,6 +183,8 @@ def evidence(run, attempts, group):
         "target": model_fields(run, profile, "target", problems),
         "draft": model_fields(run, profile, "draft", problems),
         "engine": release.get("build_id"),
+        "release_tag": release.get("tag"),
+        "prompt_n_kind": counter,
         "engine_sha256": sha256_evidence(run.get("engine_sha256")),
         "metallib_sha256": sha256_evidence(run.get("metallib_sha256")),
         "server_args": profile.get("server_args"),
@@ -178,7 +194,10 @@ def evidence(run, attempts, group):
         "vision": profile.get("vision"),
         "quantization": profile.get("quantization"),
         "cache_group": group,
-        "observed_cache_counts": sorted((r["cache_n"], r["prompt_n"]) for r in eligible)
+        "observed_cache_counts": sorted(
+            (r["cached_tokens"], r["prompt_tokens"], r["processed_tokens"])
+            for r in eligible
+        )
         if eligible
         else None,
         "completion_token_counts": sorted(r["predicted_n"] for r in eligible)

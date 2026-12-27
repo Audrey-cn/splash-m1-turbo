@@ -18,6 +18,14 @@ The alias `qwen4-35b-a3b-uncen-mlx` in [request.json](request.json) preserves th
 
 This first profile is intentionally bounded for a shared M-series machine. Allow at least 40 GB free SSD space for the ~33 GB model download and additional runtime/cache files. Test the 22 GiB engine budget only where the available GPU working set and host memory permit it. A 64 GB M1 Max is the initial target machine. A different RAM size, quantization, context, memory budget, or ANE/vision setting requires a separate configuration and measurements. Compare only runs with matched settings; the historical peak cannot be reconstructed from this workload.
 
+## Get the public benchmark
+
+Use the [Git checkout commands](../../../README.md#community-benchmarks)
+for the v1.8.1-m1-turbo tag. GitHub source archives exclude `dev/benchmarks`
+and `dev/tests`. Keep the commit history so Git can compare the checkout
+with the v1.8.0 engine's pinned source commit. A depth-one clone lacks that
+ancestor. Keep any experimental checker in a separate checkout.
+
 ## 1. Verify the checker offline
 
 No GPU, weights or Python libraries beyond the standard library are required for these checks.
@@ -32,7 +40,7 @@ The second command must return exit status 1. The checker requires a normally st
 
 ## 2. Prepare an isolated local engine and models
 
-Use a fresh checkout containing this workload, on Apple Silicon macOS 26.4+ and Python 3.12–3.14. The Python server and installer must correspond to the pinned engine. The current Turbo server, installer and native runtime source match the tagged release. Keep the standard release archive and a separate model folder.
+Use a fresh checkout containing this workload, on Apple Silicon macOS 26.4+ and Python 3.12–3.14. The Python server and installer must correspond to the pinned engine. The runner checks the server, installer, runtime and Makefile against the release commit. Keep the standard release archive and a separate model folder.
 
 ```zsh
 python3.12 -m venv .venv
@@ -101,6 +109,43 @@ Recalculate the summary independently:
 ```sh
 python3.12 dev/benchmarks/json_array/benchmark.py summarize /path/to/new-local-json64-run/attempts.jsonl
 ```
+
+### Inspect raw counters in this development checkout
+
+The historical release tag keeps its original CLI. In this checkout,
+`summarize` rechecks saved responses and leaves the input files unchanged.
+Use one file per workload, engine build and run. For archived measurements
+with unknown counter semantics, inspect the evidence locally.
+
+```sh
+python3.12 dev/benchmarks/json_array/benchmark.py summarize /path/to/attempts.jsonl \
+  --prompt-n-kind auto --show-counts
+```
+
+| Input | Meaning |
+| --- | --- |
+| `prompt_n`, `cache_n` | Original timing counters, preserved verbatim |
+| `prompt_tokens` | Total input from `usage.prompt_tokens` |
+| `cached_tokens` | Reused input, cross-checked against reported cache counters |
+| `processed_tokens` | Total minus reused, checked against `metrics.prefill.tokens` when present |
+| `prompt_n_kind` | `total`, `processed`, `same` when reuse is zero, or `unknown` on insufficient or contradictory evidence |
+
+For a 41-token request with 32 reused tokens, 1.8 reports `prompt_n=41`
+and 1.9 reports `prompt_n=9`. Both process 9 tokens. Counter magnitudes
+alone cannot identify the convention. Automatic inspection and the
+`processed` contract require an independent total. Missing or contradictory
+counts are marked `unknown` and excluded from timing groups. The default
+`total` contract retains support for older v1 timing-only records.
+A file containing both conventions is rejected in automatic mode.
+A zero-cache response supplies no version evidence.
+
+Both public profiles and the submission exporter retain the v1 total-input
+contract. For local 1.9 measurements use a separately named profile and
+workload, its own verified release pins and `"prompt_n_kind": "processed"`.
+Keep these measurements separate from v1 submissions. Use
+`--prompt-n-kind processed` to check such a file against its declared contract.
+The counts describe cache use only. Output correctness, rate availability,
+sample requirements, identity checks and review still apply.
 
 ### Compare the eligibility of two local runs
 

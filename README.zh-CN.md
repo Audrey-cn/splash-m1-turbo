@@ -21,11 +21,21 @@
 
 **[v1.8.1-m1-turbo](https://github.com/Audrey-cn/splash-m1-turbo/releases/tag/v1.8.1-m1-turbo)** 加入可复测的公开基准流程，继续使用 v1.8.0 的原生引擎。
 
-1. 在 Mac 上运行 [JSON64 标准基准](dev/benchmarks/json_array/README.md)。
-2. 导出[经校验的脱敏结果摘要](dev/benchmarks/submission.md)。
+复测 JSON64 v1 请在新目录用 Git 检出发布标签。GitHub 源码 ZIP 和 tar.gz 不含 `dev/benchmarks` 和 `dev/tests`。需要保留标签历史，脚本会对照原生引擎锁定的旧提交检查源码。
+
+```sh
+git clone --single-branch --branch v1.8.1-m1-turbo https://github.com/Audrey-cn/splash-m1-turbo.git splash-json64-v1
+cd splash-json64-v1
+git diff --quiet a13a132824fb0dff1784fe70b0a67ebf4bd80287 -- runtime server install Makefile
+```
+
+最后一条命令应返回 0。检出标签时，Git 提示处于分离头指针状态（detached HEAD）属于正常现象。
+
+1. 在 Mac 上运行 [JSON64 标准基准](https://github.com/Audrey-cn/splash-m1-turbo/blob/v1.8.1-m1-turbo/dev/benchmarks/json_array/README.md)。
+2. 导出[经校验的脱敏结果摘要](https://github.com/Audrey-cn/splash-m1-turbo/blob/v1.8.1-m1-turbo/dev/benchmarks/submission.md)。
 3. 检查内容后，将摘要提交至[社区共测 Issue #10](https://github.com/Audrey-cn/splash-m1-turbo/issues/10)。
 
-参见[可比性与排行榜规则](dev/benchmarks/leaderboard.md)。结果审核通过后才能参与相应分组排名。其他 Apple Silicon 配置（包括无法完成参考配置测试的设备）欢迎在[兼容性 Issue #4](https://github.com/Audrey-cn/splash-m1-turbo/issues/4) 报告。
+参见[可比性与排行榜规则](https://github.com/Audrey-cn/splash-m1-turbo/blob/v1.8.1-m1-turbo/dev/benchmarks/leaderboard.md)。结果审核通过后才能参与相应分组排名。其他 Apple Silicon 配置（包括无法完成参考配置测试的设备）欢迎在[兼容性 Issue #4](https://github.com/Audrey-cn/splash-m1-turbo/issues/4) 报告。
 
 ## 按任务看解码速度
 
@@ -103,7 +113,7 @@ export SPLASH_ANE_MIXER=0
 
 ## 下载与许可
 
-- [最新 Release](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) 提供 Apple Silicon 预编译引擎包，基准工具包含在源码归档中，模型权重需另备。[源码启动器](install/launcher.py) 使用 `build/splash`。
+- [最新 Release](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) 提供 Apple Silicon 预编译引擎包，模型权重需另备。获取基准和测试脚本请按[社区复测说明](#社区共测)检出对应标签。[源码启动器](install/launcher.py) 使用 `build/splash`。
 - [MLX 蒸馏代码](dev/tools/dflash2_distill/train_dflash2.py) 需要调整本地路径并准备语料与采集数据，未附 `uncen-v1` 权重。
 - [完整文档](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [许可证](LICENSE)
 

@@ -109,6 +109,23 @@ class SubmissionTests(unittest.TestCase):
         self.assertIsNone(result["trials"][0]["client_ttft_ms"])
         inspect_no_secret(self, result)
 
+    def test_processed_prompt_n_cannot_be_exported_under_v1(self):
+        run, rows = json64_fixture()
+        for cached in (8, 32):
+            with self.subTest(cached=cached):
+                response = rows[1]["response"]
+                response["timings"].update(cache_n=cached, prompt_n=41 - cached)
+                response["usage"] = {"prompt_tokens": 41}
+                response["metrics"] = {"prefill": {"tokens": 41 - cached}}
+                result = submission.export_json64(run, rows)
+                self.assertEqual(result["review"]["eligible_groups_for_review"], [])
+                self.assertEqual(result["groups"]["warm"]["valid"], 4)
+                trial = result["trials"][1]
+                self.assertIsNone(trial["prompt_tokens"])
+                self.assertFalse(trial["eligible"])
+                self.assertEqual(trial["failure"], "cache_state_mismatch")
+                inspect_no_secret(self, result)
+
     def test_non_nominal_thermal_measurements_are_preserved_but_not_admitted(self):
         run, rows = json64_fixture()
         run["trial_records"][0]["thermal_state"] = "fair"

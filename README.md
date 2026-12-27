@@ -21,11 +21,21 @@ Measurements above come from one 24-core M1 Max. See the workload results and ev
 
 **[v1.8.1-m1-turbo](https://github.com/Audrey-cn/splash-m1-turbo/releases/tag/v1.8.1-m1-turbo)** introduces a repeatable public benchmark workflow using the existing v1.8.0 native engine.
 
-1. Run the [JSON64 benchmark](dev/benchmarks/json_array/README.md) on your Mac.
-2. Export a [validated, privacy-safe summary](dev/benchmarks/submission.md).
+For JSON64 v1, use a fresh Git checkout. The source ZIP and tar.gz omit `dev/benchmarks` and `dev/tests`. Keep the tag's history so the runner can check the source against the pinned engine commit.
+
+```sh
+git clone --single-branch --branch v1.8.1-m1-turbo https://github.com/Audrey-cn/splash-m1-turbo.git splash-json64-v1
+cd splash-json64-v1
+git diff --quiet a13a132824fb0dff1784fe70b0a67ebf4bd80287 -- runtime server install Makefile
+```
+
+The final command should exit with status 0. A detached HEAD is expected for a release tag.
+
+1. Run the [JSON64 benchmark](https://github.com/Audrey-cn/splash-m1-turbo/blob/v1.8.1-m1-turbo/dev/benchmarks/json_array/README.md) on your Mac.
+2. Export a [validated, privacy-safe summary](https://github.com/Audrey-cn/splash-m1-turbo/blob/v1.8.1-m1-turbo/dev/benchmarks/submission.md).
 3. Share the reviewed summary in [Community Benchmark Submissions #10](https://github.com/Audrey-cn/splash-m1-turbo/issues/10).
 
-See the [comparison and leaderboard rules](dev/benchmarks/leaderboard.md). Results are reviewed before they qualify for ranking. Reports from other Apple Silicon configurations, including devices that cannot complete the reference profile, are welcome in [compatibility issue #4](https://github.com/Audrey-cn/splash-m1-turbo/issues/4).
+See the [comparison and leaderboard rules](https://github.com/Audrey-cn/splash-m1-turbo/blob/v1.8.1-m1-turbo/dev/benchmarks/leaderboard.md). Results are reviewed before they qualify for ranking. Reports from other Apple Silicon configurations, including devices that cannot complete the reference profile, are welcome in [compatibility issue #4](https://github.com/Audrey-cn/splash-m1-turbo/issues/4).
 
 ## Decode results by workload
 
@@ -103,7 +113,7 @@ After startup, [send a local request and inspect the timing fields](M1_MAX_TURBO
 
 ## Downloads and license
 
-- [Latest release](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) includes the prebuilt Apple Silicon engine and benchmark tooling in the source archives. Model weights are separate. The [source launcher](install/launcher.py) uses `build/splash`.
+- [Latest release](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) includes the prebuilt Apple Silicon engine. Model weights are separate. For the benchmark scripts and tests, follow the [Git checkout steps](#community-benchmarks). The [source launcher](install/launcher.py) uses `build/splash`.
 - [MLX distillation code](dev/tools/dflash2_distill/train_dflash2.py) requires local paths, corpus and captured traces. The `uncen-v1` checkpoint is unavailable.
 - [Full documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 

@@ -294,7 +294,14 @@ def json_trial(index, row):
     times["decode_tok_s"] = positive(times["decode_tok_s"])
     correct = bool(response) and benchmark.check_response(response) is None
     # Use the same exact-response and observed-cache rules as the local benchmark.
-    assessed = benchmark.evaluate(response, phase) if not invalid else {}
+    # The public v1 recipe pins total-input timings. Never publish a newer
+    # processed-token count as the complete prompt length.
+    assessed = (
+        benchmark.evaluate(response, phase, prompt_n_kind="total")
+        if not invalid
+        else {}
+    )
+    counts["prompt_tokens"] = integer(assessed.get("prompt_tokens"))
     failure = None
     if not response:
         failure = "request_failed"

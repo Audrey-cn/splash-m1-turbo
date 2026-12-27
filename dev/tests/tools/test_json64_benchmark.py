@@ -252,6 +252,36 @@ class Json64ComparisonTests(unittest.TestCase):
             self.assertTrue(result["comparable"], result["problems"])
             self.assertEqual(result["valid_samples"], {"A": 5, "B": 5})
 
+    def test_counter_contract_checks_the_other_half_of_the_pair(self):
+        a, ar = self.fixture()
+        b, br = self.fixture()
+        response = br[1]["response"]
+        response["usage"] = {"prompt_tokens": 45}
+        # 30 new tokens plus 15 reused. A size heuristic would admit this as v1.
+        for phase in ("cold", "warm"):
+            result = comparison.compare(a, ar, phase, b, br, phase)
+            self.assertFalse(result["comparable"])
+            self.assertIn(
+                "B: MISMATCH prompt_n contract within run", result["problems"]
+            )
+
+    def test_separate_processed_contract_uses_normalized_counts(self):
+        a, ar = self.fixture()
+        b, br = self.fixture()
+        b["profile"].update(
+            id="private-test", workload="private-json64", prompt_n_kind="processed"
+        )
+        b["profile"]["release"]["tag"] = "1.9.2-m1"
+        for r in br:
+            resp = r["response"]
+            resp["usage"] = {"prompt_tokens": 30}
+            resp["timings"]["prompt_n"] -= resp["timings"]["cache_n"]
+        fields, problems, valid = comparison.evidence(b, br, "warm")
+        self.assertEqual(problems, [])
+        self.assertEqual(valid, 5)
+        self.assertEqual(fields["observed_cache_counts"], [(15, 30, 15)] * 5)
+        self.assertFalse(comparison.compare(a, ar, "cold", b, br, "cold")["comparable"])
+
     def test_elevated_thermal_state_is_not_comparable(self):
         a, ar = self.fixture()
         b, br = self.fixture()
