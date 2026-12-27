@@ -745,7 +745,7 @@ void writeMetrics(json::Writer &w, const RuntimeMetricsSnapshot &metrics, const 
 // Each warmup step, whether it ran, and the steps memory kept from running.
 void writeWarmup(json::Writer &w, const WarmupReport &warmup, uint32_t lanes) {
   std::vector<std::pair<std::string, WarmupStepStatus>> steps{
-      {"prefill_" + std::to_string(model::ExecutionLimits::prefillTokenBudget), warmup.maximumPrefill},
+      {"prefill_" + std::to_string(warmup.measuredRows), warmup.maximumPrefill},
       {"prefill_row_classes", warmup.prefillRowClasses}};
   for (uint32_t width = 1; width <= lanes; ++width)
     steps.emplace_back("decode_b" + std::to_string(width), warmup.decodeBatches[width - 1]);

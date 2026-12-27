@@ -616,6 +616,13 @@ void testWarmupStepsReportMeasurementTruth() {
   require(status().find("\"memory_limited_steps\":[]") != std::string::npos,
           "fully measured warmup listed a memory-limited step");
 
+  warmup.measuredRows = 1024;
+  const std::string compact = status();
+  require(compact.find("\"prefill_1024\":true") != std::string::npos &&
+              compact.find("\"prefill_2048\"") == std::string::npos,
+          "compact startup reported the wrong measured prefill");
+  warmup.measuredRows = model::ExecutionLimits::prefillTokenBudget;
+
   struct OptionalStep {
     WarmupStepStatus *state;
     const char *name;

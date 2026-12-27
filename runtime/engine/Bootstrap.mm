@@ -254,7 +254,7 @@ RuntimeBootstrapReport ServingRuntime::requireWarmup(
     model::RuntimeModel &modelRuntime, KvPool &kvPool, WarmupProgress progress,
     ActualMemoryReporter memoryReporter, const std::function<uint32_t(double)> &setUp) {
   RuntimeBootstrapReport report = reportForPlan(memoryPlan);
-  // Its steps: the prefill of the most rows, one of each row class, each
+  // Its steps: the measured prefill, one of each row class, each
   // decode width, the state restore and, where given, the split's set-up,
   // each counted done as it ends.
   protocol::WarmingEvent warming{.steps = static_cast<uint32_t>(prefillRowClasses.size()) +
@@ -298,6 +298,10 @@ RuntimeBootstrapReport ServingRuntime::requireWarmup(
     return result;
   };
 
+  if (!setUp) report.warmup.measuredRows = modelRuntime.measuredPrefillRows();
+  if (report.warmup.measuredRows != model::ExecutionLimits::prefillTokenBudget)
+    logLine("Independent prefill warmup: ", report.warmup.measuredRows, " rows; command rows=",
+            modelRuntime.commandLimits().commandRows);
   double mostRowsMilliseconds = 0.0;
   {
     const KvPool::RunwayHold runway(kvPool);
@@ -305,7 +309,7 @@ RuntimeBootstrapReport ServingRuntime::requireWarmup(
         run(RuntimeBootstrapStage::MaximumPrefill, report.warmup.maximumPrefill,
             [&] {
               const double before = modelRuntime.telemetry().totalPrefillGpuSeconds;
-              model::WarmupStepResult result = modelRuntime.warmupPrefill(model::ExecutionLimits::prefillTokenBudget);
+              model::WarmupStepResult result = modelRuntime.warmupPrefill(report.warmup.measuredRows);
               mostRowsMilliseconds = 1000.0 * (modelRuntime.telemetry().totalPrefillGpuSeconds - before);
               return result;
             });

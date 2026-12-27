@@ -32,7 +32,7 @@ struct WarmupReport {
   std::array<WarmupStepStatus, model::ExecutionLimits::maximumBatchWidth>
       decodeBatches{};
   WarmupStepStatus compositeStateRestore = WarmupStepStatus::Pending;
-  // Exact executor-selected kernel geometry for the fixed 2048-row path.
+  uint32_t measuredRows = model::ExecutionLimits::prefillTokenBudget;
   std::string maximumPrefillDetail;
 };
 

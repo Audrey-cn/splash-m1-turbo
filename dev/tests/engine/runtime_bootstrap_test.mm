@@ -5,6 +5,7 @@
 #include "engine/Bootstrap.hpp"
 #include "metal/MetalBackend.hpp"
 #include "model/ModelDescriptor.hpp"
+#include "model/PrefillWarmup.hpp"
 #include "TestModel.hpp"
 #include "ane/Program.hpp"
 
@@ -149,6 +150,8 @@ public:
   }
   void end(uint64_t) override {}
 
+  uint32_t measuredRows = model::ExecutionLimits::prefillTokenBudget;
+  uint32_t measuredPrefillRows() const noexcept override { return measuredRows; }
   std::vector<uint32_t> prefillRowClasses() const override { return {}; }
   std::string activationsDescription(uint32_t) const override { return "bf16"; }
   model::WarmupStepResult warmupPrefill(uint32_t rows) override {
@@ -244,6 +247,31 @@ std::vector<protocol::WarmingEvent> counted(uint32_t done, uint32_t steps) {
 void requireReady(const RuntimeBootstrapReport &report) {
   require(report.stage == RuntimeBootstrapStage::Ready && report.memoryAudit.valid,
           "memory-limited warmup did not become ready");
+}
+
+void testCompactWarmupPreservesRowClassesAndWidths() {
+  using namespace splash::model;
+  constexpr auto full = ExecutionLimits::prefillTokenBudget;
+  constexpr CommandLimits streamed{.commandRows = 4096, .lanes = 2, .streamsWeights = true};
+  static_assert(startupPrefillRows(streamed, true, "1") == 1024);
+  static_assert(streamed.commandRows == 4096 && full == 2048);
+  static_assert(startupPrefillRows(streamed, false, "1") == full);
+  static_assert(startupPrefillRows(streamed, true, "10") == full);
+  static_assert(startupPrefillRows(streamed, true, "") == full);
+  static_assert(startupPrefillRows({.commandRows = 2048, .lanes = 2}, true, "1") == full);
+  static_assert(startupPrefillRows({.commandRows = 2048, .lanes = 1, .streamsWeights = true}, true, "1") == full);
+  static_assert(startupPrefillRows({.commandRows = 1024, .lanes = 2, .streamsWeights = true}, true, "1") == full);
+
+  Harness harness;
+  harness.executor().measuredRows = startupPrefillRows(streamed, true, "1");
+  constexpr uint32_t classes[] = {1, 9, 17, 33};
+  const auto report = warmup(harness, memoryPlan(), classes);
+  require(report.stage == RuntimeBootstrapStage::Ready && report.memoryAudit.valid &&
+              report.warmup.measuredRows == 1024 &&
+              harness.executor().prefillRows == std::vector<uint32_t>({1024, 1, 9, 17, 33}) &&
+              harness.executor().calls == std::vector<int>({0, 0, 0, 0, 0, 1, 2, 3, 4, 5}) &&
+              harness.progress == counted(10, 10),
+          "compact startup skipped a required warmup step");
 }
 
 void testAllNativeWarmupsPrecedeReady() {
@@ -588,6 +616,7 @@ void testTheSplitSetsUpLast() {
   const EngineMemoryPlan plan = memoryPlan();
   for (const uint32_t rows : {0u, 512u}) {
     Harness harness;
+    harness.executor().measuredRows = 1024;
     std::vector<int> before;
     uint32_t audits = 0, auditsBefore = 0;
     std::optional<double> given;
@@ -605,7 +634,8 @@ void testTheSplitSetsUpLast() {
         });
     std::vector<int> calls{0, 1, 2, 3, 4, 5};
     if (rows) calls.push_back(0);
-    require(report.stage == RuntimeBootstrapStage::Ready && before == std::vector<int>({0, 1, 2, 3, 4, 5}) &&
+    require(harness.executor().prefillRows.front() == model::ExecutionLimits::prefillTokenBudget &&
+                report.stage == RuntimeBootstrapStage::Ready && before == std::vector<int>({0, 1, 2, 3, 4, 5}) &&
                 auditsBefore == 1 && audits == 2 && given && harness.executor().calls == calls &&
                 (!rows || harness.executor().prefillRows.back() == rows) && harness.progress == counted(7, 7) &&
                 harness.pool().snapshot().pagesActive == 0,
@@ -870,6 +900,7 @@ int main() {
   try {
     testRuntimeCacheIdentityReportsTheLoadedModel();
     testAllNativeWarmupsPrecedeReady();
+    testCompactWarmupPreservesRowClassesAndWidths();
     testWarmupHoldsTheRunway();
     testPrefillRowClassesAreRequired();
     testBudgetLimitedWarmupTriesOnlyWidthsThatFit();

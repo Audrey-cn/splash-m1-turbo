@@ -69,6 +69,7 @@ public:
   [[nodiscard]] uint32_t prefillTailAlignment() const noexcept override;
   void end(uint64_t requestId) override;
 
+  [[nodiscard]] uint32_t measuredPrefillRows() const noexcept override;
   [[nodiscard]] std::vector<uint32_t> prefillRowClasses() const override;
   [[nodiscard]] std::string activationsDescription(uint32_t contextTokens) const override;
   [[nodiscard]] WarmupStepResult warmupPrefill(uint32_t rows) override;

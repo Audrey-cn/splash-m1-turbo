@@ -1,5 +1,7 @@
 # Server
 
+For two GPU lanes with streamed weights, see [optional compact warmup](compact-warmup.md).
+
 ## Build and run
 
 ```sh

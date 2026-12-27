@@ -1,4 +1,7 @@
 #include "model/Runtime.hpp"
+#include "model/PrefillWarmup.hpp"
+
+#include <cstdlib>
 #ifdef SPLASH_RUNTIME_INSTRUMENTATION
 #include "metal/abi/GDN.h"
 #include "model/RuntimeInstrumentation.hpp"
@@ -607,6 +610,7 @@ struct Runtime::Impl {
   // rows a step runs in one pass (ops::ExecutionPlans::decodeRowClasses),
   // each lane count's, stepClasses[lanes - 1].
   std::array<std::vector<uint32_t>, kLaneCount> stepClasses;
+  uint32_t measuredRows = ExecutionLimits::prefillTokenBudget;
   // The fewest rows of each class of a prefill chunk's kernels
   // (ops::ExecutionPlans::prefillRowClasses).
   std::vector<uint32_t> prefillClasses;
@@ -847,6 +851,8 @@ struct Runtime::Impl {
         },
         geometry.layout);
     prefillClasses = operators.prefillRowClasses(moe, relativeAttention, geometry.target.kvLayout);
+    if (const char *flag = std::getenv("SPLASH_COMPACT_WARMUP"))
+      measuredRows = startupPrefillRows(limits, !aneFfn && !aneMixer, flag);
     if (value.verifyRows == VerifyRows::Auto) {
       verifyBudget.emplace();
       if (model.expertStore()) {
@@ -4685,6 +4691,8 @@ uint32_t Runtime::prefillTailAlignment() const noexcept {
   return impl_->operators.calibration().simdgroupMma ? 128 : 0;
 }
 
+uint32_t Runtime::measuredPrefillRows() const noexcept { return impl_->measuredRows; }
+
 std::vector<uint32_t> Runtime::prefillRowClasses() const { return impl_->prefillClasses; }
 std::string Runtime::activationsDescription(uint32_t contextTokens) const {
   // Each attention layer's variant, where they attend through paged attention.
@@ -4750,6 +4758,11 @@ WarmupStepResult Runtime::warmupPrefill(uint32_t rows) {
     // So each prefill warmup also creates the pipelines of its chunk after the
     // longest history.
     impl_->prepareLongestPrefill(impl_->request(id), rows);
+    // Compile the full shape without evaluating a second real prompt.
+    if (rows == impl_->measuredRows && rows < kPrefillRows) {
+      impl_->prepareLongestPrefill(impl_->request(id), kPrefillRows);
+      impl_->prepareDraftRebuild(0, std::min(kPrefillRows, ExecutionLimits::draftContextTokens));
+    }
     // No warmup encodes an image, as a prompt with one does: a model's first
     // image created its tower's pipelines while serving. So each prefill
     // warmup of a model with vision also creates, encoding none, those an

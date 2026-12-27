@@ -1102,6 +1102,10 @@ class RuntimeModel : public Model {
 public:
   ~RuntimeModel() override = default;
 
+  // The primary measured warmup pass. Serving limits are independent.
+  [[nodiscard]] virtual uint32_t measuredPrefillRows() const noexcept {
+    return ExecutionLimits::prefillTokenBudget;
+  }
   // The fewest rows of each class of prefill chunk whose kernels the start
   // warms (ops::ExecutionPlans::prefillRowClasses, of the target's MoE
   // blocks and relative attention).
