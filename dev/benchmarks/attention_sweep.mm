@@ -142,14 +142,17 @@ RelativeAttentionVariant relativeVariant(const std::string &shape) {
                                    : RelativeAttentionVariant{0, true};
 }
 
-AttentionShape shapeOf(const std::string &shape, kv::Format format) {
+AttentionShape shapeOf(const std::string &shape, kv::Format format, bool withLists) {
   if (isInkling(shape))
     return AttentionShape{RelativeAttention::kQueryHeads, RelativeAttention::kKvHeads, RelativeAttention::kHeadDimension,
                           format};
   if (shape == "flint-window") return AttentionShape{32, 4, 128, format, false, {.rotated = true, .windowTokens = 512}};
   if (shape == "flint-full") return AttentionShape{32, 4, 128, format, false, {.rotated = false, .windowTokens = 0}};
-  if (shape == "fn") return AttentionShape{24, 2, 256, format, true};
-  if (shape == "q4") return AttentionShape{16, 2, 256, format, true};
+  // Match the service's sparse split grid only when lists are present.
+  // The no-list reference still attends to every block in its history.
+  if (isSparse(shape))
+    return AttentionShape{shape == "fn" ? 24u : 16u, 2, 256, format, true,
+                          {.selectedBlocks = withLists ? kQsaTopBlocks : 0u}};
   if (shape == "122b") return AttentionShape{32, 2, 256, format};
   return shape == "27b" ? AttentionShape{24, 4, 256, format}
                         : AttentionShape{16, 2, 256, format};
@@ -733,7 +736,7 @@ std::string hex(uint64_t value) {
 
 std::string json(const Case &item, const std::string &shape, uint32_t history,
                  const std::string &kind, uint32_t lanes, uint32_t rows, size_t variant,
-                 const std::string &qsa, bool located) {
+                 const std::string &qsa, bool located, uint32_t selectedBlocks) {
   std::string out = "{\"variant\":" + std::to_string(variant) + ",\"shape\":\"" + shape + "\",\"qsa\":\"" + qsa +
                     "\",\"located\":" + (located ? "true" : "false") +
                     ",\"history\":" + std::to_string(history) +
@@ -741,6 +744,7 @@ std::string json(const Case &item, const std::string &shape, uint32_t history,
                     ",\"rows\":" + std::to_string(rows) +
                     ",\"fused_ms\":" + std::to_string(item.fusedMilliseconds) +
                     ",\"kv_bytes\":" + std::to_string(item.kvBytes) +
+                    ",\"selected_blocks_per_row\":" + std::to_string(selectedBlocks) +
                     ",\"list_entries\":" + std::to_string(item.listEntries) +
                     ",\"output_digest\":\"" + hex(item.outputDigest) + "\",\"pipelines\":{";
   bool first = true;
@@ -834,7 +838,7 @@ int main(int argc, const char *argv[]) {
     if (located && qsa.empty())
       throw std::invalid_argument("--located needs --qsa");
     for (const std::string &shape : shapes) {
-      const AttentionShape geometry = shapeOf(shape, format);
+      const AttentionShape geometry = shapeOf(shape, format, !qsa.empty());
       if (extentPages % kv::Layout{1, geometry.kvHeads, geometry.headDimension, format}
                             .extentAlignmentPages())
         throw std::invalid_argument("--extent-pages " + std::to_string(extentPages) +
@@ -855,7 +859,7 @@ int main(int argc, const char *argv[]) {
     std::cout << "{\"device\":\"" << backend.capabilities().deviceName << "\",\"kv_format\":\"" << kv::formatName(format) << "\",\"cases\":[";
     bool firstCase = true;
     for (const std::string &shape : shapes) {
-      const AttentionShape geometry = shapeOf(shape, format);
+      const AttentionShape geometry = shapeOf(shape, format, !qsa.empty());
       const std::string name = modelName(shape);
       const uint32_t shapeExtentPages =
           extentPages ? extentPages
@@ -880,13 +884,15 @@ int main(int argc, const char *argv[]) {
           for (size_t i = 0; i < cases.size(); ++i) {
             std::cout << (firstCase ? "" : ",")
                       << json(cases[i], name, history, prefill ? "prefill" : "verify", lane, rows, i,
-                              shapeQsa, caseLocated);
+                              shapeQsa, caseLocated, geometry.variant.selectedBlocks);
             firstCase = false;
             std::cerr << history << " " << (prefill ? "prefill" : "verify")
                       << " lanes=" << lane << " rows=" << rows << " variant=" << i << " fused="
                       << cases[i].fusedMilliseconds << " ms digest="
                       << hex(cases[i].outputDigest);
-            if (cases[i].listEntries) std::cerr << " list_entries=" << cases[i].listEntries;
+            if (!shapeQsa.empty())
+              std::cerr << " selected_blocks_per_row=" << geometry.variant.selectedBlocks
+                        << " list_entries=" << cases[i].listEntries;
             if (caseLocated) std::cerr << " located";
             std::cerr << "\n";
           }
