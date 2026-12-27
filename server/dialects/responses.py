@@ -552,6 +552,7 @@ def to_chat_body(body, items):
     for field_name in (
         "model",
         *request_fields.CHAT_GENERATION_FIELDS,
+        "splash_stable_tools",
         "stop",
         "max_output_tokens",
         "chat_template_kwargs",

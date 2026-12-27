@@ -272,6 +272,7 @@ def _chat(body, thinking_resolver):
         "model": body["model"],
         "messages": translated,
         "tools": _offered_tools(body.get("tools"), messages),
+        "splash_stable_tools": body.get("splash_stable_tools"),
         "response_format": response_format,
         "preserve_thinking": preserve_thinking,
         "reasoning_effort": reasoning_effort,

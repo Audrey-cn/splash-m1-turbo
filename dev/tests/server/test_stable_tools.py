@@ -15,6 +15,7 @@ from transformers import PreTrainedTokenizerFast
 
 from server.chat_format import FLINT, QWEN
 from server.chat_templates import ChatTemplates
+from server.dialects import anthropic, responses
 from server.errors import APIError
 from server.frontend import Frontend
 from server.tool_schema import MAX_SCHEMA_DEPTH, stable_render_tools
@@ -245,6 +246,18 @@ class StableToolsTests(unittest.TestCase):
             node = node["items"]
         tools = [deep, spec]
         self.assertIs(stable_render_tools(tools), tools)
+
+    def test_opt_out_survives_message_counting_and_dialect_translation(self):
+        from dev.tests import server_fixtures as fixtures
+
+        request = fixtures.anthropic_body(splash_stable_tools=False)
+        resolver = fixtures.no_signed_thinking
+        prompt = anthropic.to_chat_prompt(request, thinking_resolver=resolver)
+        chat, _ = anthropic.to_chat_body(request, thinking_resolver=resolver)
+        body = fixtures.responses_body(splash_stable_tools=False)
+        converted, _ = responses.to_chat_body(body, body["input"])
+        for view in (prompt, chat, converted):
+            self.assertIs(view["splash_stable_tools"], False)
 
     def test_two_concurrent_requests_share_no_tools(self):
         bodies = [request([tool("z"), tool(ch)]) for ch in ("b", "a")]
