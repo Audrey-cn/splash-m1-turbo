@@ -80,6 +80,8 @@ Completions, text completions, Responses and Messages share these fields:
   structured answer is not validated.
 - `splash_require_full_output` requires context for the full requested output
   ([planning a tool loop](agent-budget.md)).
+- [Agent cache settings](agent-cache.md) cover adaptive checkpoints,
+  stable tool declarations and the per-request ordering opt-out.
 - `return_progress`, with `stream` true: prompt progress before the output
   ([output limits and streaming](#output-limits-and-streaming)).
 - `cache_salt`: a nonempty string. A request shares cached prompts, their
@@ -410,7 +412,9 @@ each request. The field defaults to false. All four generation APIs use
 the limits above. Chat gives `max_completion_tokens` precedence if both names
 are present. A prompt that leaves too little room receives HTTP 400
 (`context_length_exceeded` in the OpenAI APIs) before generation, with the
-largest prompt size that still leaves the requested space. For example, a
+largest prompt size that still leaves the requested space. Earlier limits,
+such as an image alone exceeding the context, can reject the input before
+this calculation. For example, a
 128-token context with a 64-token output limit allows 64 prompt tokens.
 The check uses the entire rendered prompt, including any images or stored
 history. It leaves `count_tokens` unchanged. Stops, grammar completion,
