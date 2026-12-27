@@ -636,16 +636,13 @@ bool Cache::publishStateToDisk(uint64_t kvBlock, const StateWriter &write, bool 
   return states_.publishStateToDisk(kvBlock, write, checkpoint, *units);
 }
 
-StateCheckpoint Cache::checkpointState(uint64_t kvBlock) const noexcept {
-  return states_.checkpointState(kvBlock);
-}
-
-bool Cache::stateResident(uint64_t kvBlock) const noexcept {
-  return states_.stateResident(kvBlock);
-}
-
-bool Cache::retireCheckpointState(StateCheckpoint checkpoint) noexcept {
-  return states_.retireCheckpointState(checkpoint);
+bool Cache::keepLandedCheckpoint(StateCheckpoint point) {
+  const uint64_t block = point.kvBlock;
+  if (!point || checkpointState(block).publication != point.publication || !states_.contains(block) ||
+      states_.pinned(block) || !pointLanded(block))
+    return false;
+  // With a landed state, reclaim only drops its RAM copy and reindexes the disk copy.
+  return !stateResident(block) || states_.reclaim(block).evicted;
 }
 
 // Page admission: pages come from the pool, which grows by an extent when

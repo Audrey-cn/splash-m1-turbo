@@ -58,6 +58,163 @@ void runUntilCheckpoint(test::EngineHarness &h, uint64_t publications) {
              "engine did not publish the expected checkpoint");
 }
 
+enum class NextBranch { Earlier, SameFork, Reclaim };
+
+// A and B fork at 15776. C usually forks a page earlier, so it cannot
+// use B's new junction but can still use the point that B restored.
+void checkBranchFallback(EngineConfig config, uint32_t tail, bool retain,
+                         NextBranch next = NextBranch::Earlier) {
+  test::EngineHarness h({.pages = 1024, .engine = std::move(config),
+                         .shape = [](Executor &shape) { shape.maximumLanes = 1; }});
+  constexpr uint32_t fork = 15776;
+  constexpr uint32_t restored = 12288;
+  std::vector<uint32_t> original(15827);
+  std::iota(original.begin(), original.end(), 1);
+  std::vector<uint32_t> second(original.begin(), original.begin() + fork);
+  second.resize(fork + tail, 20001);
+  const auto prefix = next == NextBranch::SameFork ? fork : fork - KvCache::pageTokens;
+  std::vector<uint32_t> third(original.begin(), original.begin() + prefix);
+  third.resize(15825, 30001);
+  const auto run = [&](uint32_t id, const std::vector<uint32_t> &prompt) {
+    h.engine.submit(h.request(id, prompt));
+    h.runUntilIdle();
+    require(h.events.completedCount == id && h.events.failedCount == 0, "branch request failed");
+    return h.events.starts.back();
+  };
+  require(run(1, original) == 0 && h.cache.probe(third, {}).cachedTokens() == restored,
+          "cold prompt did not leave its normal rolling checkpoint");
+  require(run(2, second) == restored && h.engine.snapshot().junctionMaterializations == 1 &&
+              h.cache.snapshot().stateCache.checkpointEntries == (retain ? 1U : 0U),
+          "lazy junction retained an unexpected number of checkpoints");
+  if (next == NextBranch::Reclaim) {
+    require(test::evictStep(h.cache).gave() && h.cache.snapshot().stateCache.checkpointEvictions == 1 &&
+                h.cache.probe(second, {}).cachedTokens() >= fork,
+            "the branch fallback displaced an ordinary state under pressure");
+  }
+  const uint32_t expected = next == NextBranch::SameFork ? fork
+                            : retain && next == NextBranch::Earlier ? restored : 0U;
+  const auto before = h.model.prefillRows;
+  require(run(3, third) == expected && h.model.prefillRows - before == third.size() - expected,
+          "next branch replayed an unexpected number of rows");
+}
+
+void testBranchFallbackWindow() {
+  checkBranchFallback({}, 51, false);
+  checkBranchFallback({.branchAdaptive = true}, 51, true);
+  checkBranchFallback({.branchAdaptive = true}, 4 * KvCache::pageTokens, true);
+  checkBranchFallback({.branchAdaptive = true}, 4 * KvCache::pageTokens + 1, false);
+  checkBranchFallback({.branchAdaptive = true}, 201, false);
+}
+
+void testBranchFallbackPrefersJunctionAndYieldsToReclaim() {
+  checkBranchFallback({.branchAdaptive = true}, 51, true, NextBranch::SameFork);
+  checkBranchFallback({.branchAdaptive = true}, 51, true, NextBranch::Reclaim);
+}
+
+// A late junction should never protect a checkpoint captured on this run,
+// whether prefill started cold or rolled past a restored point at 8192.
+void testBranchFallbackDoesNotKeepNewCheckpoints() {
+  for (const uint32_t restored : {0U, 8192U}) {
+    test::EngineHarness h({.pages = 1024, .engine = {.branchAdaptive = true},
+                           .shape = [](Executor &shape) { shape.maximumLanes = 1; }});
+    std::vector<uint32_t> prompt(15808, 12);
+    h.cache.beginRequest(999);
+    require(h.cache.ensureTokens(999, prompt.size()).granted(), "branch fixture KV failed");
+    const auto last = test::publishBlocks(h.cache, 999, prompt, prompt.size());
+    h.cache.publishCompositeState(last, std::make_shared<State>(), false);
+    if (restored)
+      h.cache.publishCompositeState(h.cache.blockAt(999, restored), std::make_shared<State>(), true);
+    h.cache.endRequest(999);
+    prompt.resize(15776);
+    prompt.resize(15827, 13);
+    h.engine.submit(h.request(1, prompt));
+    h.runUntilIdle();
+    const auto snapshot = h.engine.snapshot();
+    require(h.events.completedCount == 1 && h.events.starts.back() == restored &&
+                snapshot.checkpointPublications > 0 && snapshot.junctionMaterializations == 1 &&
+                snapshot.resources.stateCache.checkpointEntries == 0,
+            "late junction kept a newly captured checkpoint");
+  }
+}
+
+// The main prompt leaves a disposable state at 4096. Its sibling forks
+// at 7136. Inspect what a third prompt that forks one page earlier can
+// use, including when the host gets tight after the sibling was admitted.
+void testAdaptiveBranchPressureAndGain() {
+  enum class Run { Normal, SmallGain, Warning, Paused, Waiting, Recovered };
+  for (const Run run : {Run::Normal, Run::SmallGain, Run::Warning, Run::Paused,
+                        Run::Waiting, Run::Recovered}) {
+    GovernedHost host;
+    host.pause(false);
+    test::EngineHarness h({.pages = 512,
+                           .engine = host.connect({.branchAdaptive = true})});
+    const uint32_t head = run == Run::SmallGain ? 2080 : 2048;
+    const auto prompt = [&](uint64_t id, uint32_t fork) {
+      std::vector<uint32_t> tokens(fork, 1);
+      tokens.resize(7174, static_cast<uint32_t>(id));
+      auto r = h.request(id, tokens);
+      r.headTokens = head;
+      r.generationPromptTokens = 5;
+      return r;
+    };
+    h.engine.submit(prompt(1, 7174));
+    h.runUntilIdle();
+    const auto before = h.engine.snapshot().junctionMaterializations;  // Includes the shared head.
+    auto &ledger = host.governor.ledger();
+    const auto claim = ledger.open({});
+    bool warned = false;
+    h.model.submitObserver = [&] {
+      if (run == Run::Warning || (run == Run::Recovered && !warned)) {
+        host.setPressure(MemoryPressure::Warning);
+        warned = true;
+      } else if (run == Run::Paused)
+        host.pause(true);
+      else if (run == Run::Waiting)
+        ledger.setWaiting(claim, true);
+      else if (run == Run::Recovered)
+        host.setPressure(MemoryPressure::Normal);
+    };
+    h.engine.submit(prompt(2, 7136));
+    h.runUntilIdle();
+    ledger.close(claim);
+    const bool keep = run == Run::Normal || run == Run::Recovered;
+    require(h.events.completedCount == 2 && h.events.failedCount == 0 && h.events.starts.back() == 4096 &&
+                h.engine.snapshot().junctionMaterializations == before + 1 &&
+                h.cache.probe(prompt(3, 7104).prompt, {}).cachedTokens() == (keep ? 4096 : head),
+            "adaptive branch ignored head savings, host pressure or a waiting claim");
+  }
+}
+
+// With two independent 4096 checkpoints and two lanes, both branches
+// can retain their own point. A third conversation exceeds the allowance:
+// only the first publication retires its point to return to budget.
+void testAdaptiveBranchSharedBudget() {
+  for (const bool extra : {false, true}) {
+    test::EngineHarness h({.pages = 1024, .engine = {.branchAdaptive = true},
+                           .shape = [](Executor &model) { model.maximumLanes = model.lanes = 2; }});
+    for (uint32_t id = 1; id <= (extra ? 3U : 2U); ++id) {
+      h.engine.submit(h.request(id, std::vector<uint32_t>(7174, id)));
+      h.runUntilIdle();
+    }
+    require(h.cache.snapshot().stateCache.checkpointEntries == (extra ? 3U : 2U),
+            "wrong starting checkpoint pressure");
+    for (uint32_t id : {1U, 2U}) {
+      std::vector<uint32_t> tokens(7136, id);
+      tokens.resize(7174, id + 20);
+      h.engine.submit(h.request(id + 10, tokens));
+    }
+    h.runUntil([&] { return h.events.starts.size() == (extra ? 5U : 4U); }, "branches did not start");
+    require(h.events.completedCount == (extra ? 3U : 2U) && h.events.starts.back() == 4096,
+            "sibling requests did not occupy both lanes");
+    h.runUntilIdle();
+    const auto states = h.cache.snapshot().stateCache;
+    require(h.events.completedCount == (extra ? 5U : 4U) && h.events.failedCount == 0 &&
+                h.engine.snapshot().junctionMaterializations == 2 && states.checkpointEntries == 2 &&
+                states.checkpointRetirements == (extra ? 1U : 0U) && !states.pinned && !states.inUse,
+            "adaptive branches exceeded their shared checkpoint budget or leaked a lane");
+  }
+}
+
 void testConcurrentProgressRetainsAtMostOnePointPerLane() {
   test::EngineHarness h({.pages = 2048, .shape = [](Executor &shape) { shape.maximumLanes = 2; }});
   engine::Cache &resources = h.cache;
@@ -1201,6 +1358,11 @@ void testCheckpointsSkipNearResumeAndReplayBoundaries() {
 
 std::span<const test::TestCase> checkpointsTests() {
   static constexpr test::TestCase kTests[] = {
+      {"testAdaptiveBranchPressureAndGain", testAdaptiveBranchPressureAndGain},
+      {"testAdaptiveBranchSharedBudget", testAdaptiveBranchSharedBudget},
+      {"testBranchFallbackWindow", testBranchFallbackWindow},
+      {"testBranchFallbackDoesNotKeepNewCheckpoints", testBranchFallbackDoesNotKeepNewCheckpoints},
+      {"testBranchFallbackPrefersJunctionAndYieldsToReclaim", testBranchFallbackPrefersJunctionAndYieldsToReclaim},
       {"testConcurrentProgressRetainsAtMostOnePointPerLane", testConcurrentProgressRetainsAtMostOnePointPerLane},
       {"testSharedCheckpointSurvivesPeerRollingReplacement", testSharedCheckpointSurvivesPeerRollingReplacement},
       {"testRepeatedRetriesRollTheRestoredCheckpoint", testRepeatedRetriesRollTheRestoredCheckpoint},

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <span>
 #include <sstream>
@@ -413,6 +414,10 @@ std::unique_ptr<ServingRuntime> ServingRuntime::start(
     throw RuntimeBootstrapError(error);
   }
   auto &engineConfig = config.nativeLoop.engine;
+  if (const char *flag = std::getenv("SPLASH_ADAPTIVE_BRANCH_CACHE"))
+    engineConfig.branchAdaptive = std::string_view(flag) == "1";
+  if (engineConfig.branchAdaptive)
+    logLine("Adaptive branch cache enabled.");
   const uint32_t family = resources->backend().capabilities().appleGpuFamily;
   engineConfig.reportPrefillBound = family == 7 || family == 8;
   if (!engineConfig.reportPrefillBound) {

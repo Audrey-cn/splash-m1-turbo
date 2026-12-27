@@ -891,11 +891,17 @@ public:
   [[nodiscard]] uint32_t stateDepth(uint64_t kvBlock) const { return kv_.chainLength(kvBlock) * KvCache::pageTokens; }
   // Pins the state at this block, out of every victim choice, while the lease lives.
   [[nodiscard]] std::optional<CompositeStateLease> pinState(uint64_t block) { return states_.acquireDeepest({&block, 1}); }
-  [[nodiscard]] StateCheckpoint checkpointState(uint64_t kvBlock) const noexcept;
-  // The state at this block has a RAM copy.
-  [[nodiscard]] bool stateResident(uint64_t kvBlock) const noexcept;
+  [[nodiscard]] StateCheckpoint checkpointState(uint64_t block) const noexcept { return states_.checkpointState(block); }
+  // Charge all resident checkpoints against one restored-state equivalent per lane.
+  [[nodiscard]] bool checkpointsFit(uint64_t block, uint32_t lanes) const noexcept {
+    const uint64_t held = states_.snapshot().checkpointBytes;
+    return lanes && (!held || (held - 1) / lanes < states_.bytes(block));
+  }
+  [[nodiscard]] bool stateResident(uint64_t block) const noexcept { return states_.stateResident(block); }
+  // Leave a complete SSD copy disposable, without writing a missing part.
+  [[nodiscard]] bool keepLandedCheckpoint(StateCheckpoint point);
   // False only while this exact disposable publication is pinned.
-  bool retireCheckpointState(StateCheckpoint checkpoint) noexcept;
+  bool retireCheckpointState(StateCheckpoint point) noexcept { return states_.retireCheckpointState(point); }
   // Notes the request's published blocks from its `first` on as its reply's (KvCache::noteReply).
   void noteReply(uint64_t requestId, uint32_t first) {
     for (const std::vector<uint64_t> &chain = request(requestId).cachedBlocks; first < chain.size(); ++first)

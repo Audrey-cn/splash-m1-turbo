@@ -98,6 +98,8 @@ struct EngineConfig final {
   // prompt cannot fit together spills, or else is refused at once
   // (Engine::imagesFit); none checks nothing.
   std::function<uint64_t(uint64_t)> residentTokensBeside;
+  // Retain disposable checkpoints at profitable late forks while resources allow.
+  bool branchAdaptive = false;
 };
 
 // What a request fails with once it has waited the resource wait limit for
@@ -432,12 +434,9 @@ private:
   struct Request final {
     struct StateBoundary final {
       uint32_t tokens = 0;
-      // A rolling checkpoint, the lane's own progress, retired once the next
-      // one or a junction is published, which takes its buffers, if it needs
-      // them, only after its command has completed; the prompt's replay point
-      // and the head's state leave the last one before them cached when their
-      // own state fits beside it (keepsCheckpoint). Otherwise a state a later
-      // request resumes from.
+      // A rolling checkpoint retires at the next publication unless
+      // keepsCheckpoint allows it to fit beside that state. Reuse of its
+      // buffers waits for command completion.
       bool disposable = false;
     };
 
@@ -561,14 +560,14 @@ private:
     std::vector<StateBoundary> stateBoundaries;
     size_t stateBoundaryCursor = 0;
     StateCheckpoint latestCheckpoint;
+    // Optional lazy junction following a restored rolling checkpoint.
+    uint32_t branchFallbackAt = 0;
     // The page its reply's capture claim was refused at (reserveReplyCapture).
     uint32_t captureRefusedAt = 0;
     // Its prompt rendered an earlier reply back (CacheLookup::rendersReply):
     // its end keeps its own reply's last state ordinary (Engine::finish).
     bool rendersReplies = false;
-    // The block of the prompt's replay boundary, where the conversation's
-    // next turn resumes: its state is in use from the moment the request
-    // reaches, reuses or restores it until the request ends, suspended or not.
+    // The prompt's replay state stays in use until completion, even through suspension.
     StateUse replayPoint;
     // The block of the state it restored in this residency, until a step of
     // it computed from that state reports a finite result.
@@ -824,14 +823,8 @@ private:
   // Where the lane keeps its head's state: the last whole page of the
   // prompt's head (EngineRequest::headTokens), zero without one.
   [[nodiscard]] static uint32_t headBoundary(const Request &request) noexcept;
-  // The states whose publication keeps the lane's checkpoint cached, as
-  // disposable as any, rather than retiring it: the prompt's replay point
-  // and the head's. A later request that shares the prompt up to the
-  // checkpoint but not up to such a state resumes there: a conversation's
-  // head often ends in text of its own, as an agent's environment block,
-  // inside the head's last page.
-  [[nodiscard]] static bool keepsCheckpoint(const Request &request,
-                                            Request::StateBoundary boundary) noexcept;
+  [[nodiscard]] static bool branchJunction(const Request &request, Request::StateBoundary boundary) noexcept;
+  [[nodiscard]] bool keepsCheckpoint(const Request &request, Request::StateBoundary boundary) const noexcept;
   [[nodiscard]] static uint32_t sharedPrefillBoundary(const Request &left,
                                                       const Request &right);
   // An unstarted request waits while a resident producer has yet to publish

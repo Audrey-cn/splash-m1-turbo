@@ -2583,6 +2583,122 @@ uint64_t stateAtDepth(engine::Cache &cache, const std::vector<uint32_t> &tokens,
   return lookup.resumeBoundary() == length ? lookup.state->kvBlock() : 0;
 }
 
+// A prior run has already landed a checkpoint's state and (except for
+// MissingChain) the KV needed to restart there. A sibling's near-tail
+// junction may leave that exact publication on disk without a new write.
+void testAdaptiveBranchKeepsOnlyCompleteDiskPoints() {
+  enum class Run { Normal, Warning, Waiting, Budget, DiskOnly, MissingChain, Pinned, Shared, Disabled, SmallGain, Far };
+  for (const Run run : {Run::Normal, Run::Warning, Run::Waiting, Run::Budget, Run::DiskOnly,
+                        Run::MissingChain, Run::Pinned, Run::Shared, Run::Disabled, Run::SmallGain, Run::Far}) {
+    test::GovernedHost host;
+    host.pause(false);
+    test::EngineHarness h({.pages = 512,
+                           .engine = host.connect({.branchAdaptive = run != Run::Disabled}),
+                           .tier = test::TierOptions{.capacity = 512, .transferLimit = 64, .persistent = true},
+                           .shape = [run](Executor &model) {
+                             model.lanes = model.maximumLanes = run == Run::Shared ? 2 : 1;
+                           }});
+    auto &cache = h.cache;
+    auto &tier = *h.tier;
+    cache.beginRequest(999);
+    require(cache.ensureTokens(999, 7168).granted(), "branch fixture KV failed");
+    const auto last = test::publishBlocks(cache, 999, std::vector<uint32_t>(7168, 1), 7168);
+    const auto block = cache.blockAt(999, 4096);
+    auto control = std::make_shared<OffloadControl>();
+    control->ready = true;
+    cache.publishCompositeState(last, std::make_shared<OffloadState>(control), false);
+    if (run == Run::Budget)
+      cache.publishCompositeState(cache.blockAt(999, 2048), std::make_shared<State>(), true);
+    cache.endRequest(999);
+    if (run != Run::MissingChain) {
+      for (uint32_t i = 0; i < 32 && cache.persist(last) == PersistStatus::Started; ++i) {
+        tier.complete();
+        static_cast<void>(cache.pollTransfers());
+      }
+      require(cache.pointLanded(last), "the donor prompt was not durable");
+    }
+    auto writer = std::make_shared<OffloadControl>();
+    require(cache.publishStateToDisk(block, [&](std::function<void()>) {
+              return std::make_unique<OffloadTicket>(writer);
+            }, true), "fixture checkpoint write failed");
+    const StateCheckpoint original = cache.checkpointState(block);
+    require(original && !cache.keepLandedCheckpoint(original), "accepted a pending state write");
+    writer->ready = true;
+    require(cache.pollTransfers() && cache.pointLanded(block) == (run != Run::MissingChain),
+            "the checkpoint did not match its intended disk coverage");
+    if (run != Run::DiskOnly)
+      cache.publishCompositeState(block, std::make_shared<OffloadState>(control), true);
+    require(!cache.keepLandedCheckpoint({block, original.publication + 1}), "stale handle demoted a new publication");
+    const auto before = cache.snapshot().stateCache;
+    const auto writes = tier.writes.size();
+    tier.writableFile = false;  // Existing copies remain readable with no new write admission.
+    h.model.restoreControl->ready = true;
+    h.model.restoreControl->promotionDenied = run == Run::DiskOnly;
+    auto pin = run == Run::Pinned ? cache.pinState(block) : std::nullopt;
+    if (run == Run::Shared) {
+      std::vector<uint32_t> overlap(4096, 1);
+      overlap.resize(8100, 4);
+      auto background = h.request(3, overlap);
+      background.priority = RequestPriority::Background;
+      h.engine.submit(std::move(background));
+      h.runUntil([&] { return !h.events.starts.empty(); }, "background reader did not restore the point");
+    }
+    auto &ledger = host.governor.ledger();
+    const auto claim = ledger.open({});
+    h.model.submitObserver = [&] {
+      if (run == Run::Waiting)
+        ledger.setWaiting(claim, true);
+      else if (run != Run::Normal && run != Run::Budget)
+        host.setPressure(MemoryPressure::Warning);
+    };
+    std::vector<uint32_t> sibling(7136, 1);
+    sibling.resize(run == Run::Far ? 7300 : 7174, 2);
+    auto request = h.request(1, sibling);
+    request.headTokens = run == Run::SmallGain ? 2080 : 1216;
+    h.engine.submit(std::move(request));
+    if (run == Run::Shared) {
+      h.runUntil([&] { return h.engine.snapshot().junctionMaterializations > 0; }, "junction was not published");
+      require(h.events.starts.size() == 2 && !h.events.usage.contains(3) && cache.stateResident(block),
+              "a sibling dropped the RAM copy its unfinished peer was using");
+    }
+    h.runUntilIdle();
+    ledger.close(claim);
+    h.model.submitObserver = {};
+    host.setPressure(MemoryPressure::Normal);
+    require(h.events.completedCount == (run == Run::Shared ? 2U : 1U) && !h.events.failedCount && h.events.starts.back() == 4096,
+            "the sibling did not resume from the fixture checkpoint");
+    const bool keep = run != Run::MissingChain && run != Run::Disabled && run != Run::SmallGain && run != Run::Far;
+    const bool ram = run == Run::Normal || run == Run::Pinned || run == Run::Shared;
+    require((cache.checkpointState(block).publication == original.publication) == keep &&
+                cache.stateResident(block) == ram && cache.pointLanded(block) == keep,
+            "a branch retained the wrong checkpoint copy");
+    pin.reset();
+    const auto after = cache.snapshot().stateCache;
+    require(!after.pinned && !after.inUse && before.offloads == after.offloads &&
+                before.offloadBytes == after.offloadBytes && tier.writes.size() == writes &&
+                after.checkpointBytes == (ram || run == Run::Budget ? 64U : 0U),
+            "retention wrote a copy, leaked a lease or failed to release the RAM charge");
+    if (run == Run::Normal) {
+      tier.writableFile = true;
+      require(cache.keepLandedCheckpoint(original) && !cache.stateResident(block) && cache.pointLanded(block) &&
+                  cache.snapshot().stateCache.offloads == before.offloads && tier.writes.size() == writes,
+              "demotion started a second write on a writable tier");
+      require(cache.retireCheckpointState(original) && !cache.checkpointState(block) && cache.pointLanded(last),
+              "a disk-only checkpoint could not be retired independently");
+    }
+    if (keep && !ram) {
+      std::vector<uint32_t> next(7104, 1);
+      next.resize(7134, 3);
+      h.engine.submit(h.request(2, next));
+      h.runUntilIdle();
+      require(h.events.completedCount == 2 && h.events.starts.back() == 4096 &&
+                  h.events.startsFound.back().stateSource == StateSource::Disk,
+              "the next branch did not read back its existing checkpoint");
+    }
+    cache.checkInvariants();
+  }
+}
+
 // The checkpoint a head's state keeps below it (Engine::keepsCheckpoint) is a checkpoint still: a persistent tier
 // copies the head behind its request, one of the test's 64-byte states, and leaves the checkpoint in RAM alone. The
 // replay point, 992 tokens past the head, is less than WriteBehind::kMinimumTokens deeper, so it waits for a clean
@@ -2632,6 +2748,7 @@ std::span<const test::TestCase> diskTests() {
       {"testARetryPastTheWaitLimitHoldsNothing", testARetryPastTheWaitLimitHoldsNothing},
       {"testKeptHeadsAreWrittenBehind", testKeptHeadsAreWrittenBehind},
       {"testASpentWriteBudgetCostsStateMemoryNothing", testASpentWriteBudgetCostsStateMemoryNothing},
+      {"testAdaptiveBranchKeepsOnlyCompleteDiskPoints", testAdaptiveBranchKeepsOnlyCompleteDiskPoints},
       {"testAHeadsKeptCheckpointIsNotWrittenBehind", testAHeadsKeptCheckpointIsNotWrittenBehind},
       {"testAStartQueuedBetweenRefusalsHoldsFromTheFirst", testAStartQueuedBetweenRefusalsHoldsFromTheFirst},
       {"testDiskKvPrefixIsRestoredBeforeTheLaneRuns", testDiskKvPrefixIsRestoredBeforeTheLaneRuns},
