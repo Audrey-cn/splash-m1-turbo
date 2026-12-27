@@ -198,7 +198,8 @@ class SamplingTests(HarnessTestCase):
         min_p, which Anthropic does not define."""
         runtime = FakeRuntime()
         harness = self.harness(runtime)
-        # A value apart from its default for every field.
+        # The sampling and scheduling fields differ from their defaults.
+        # Some requests here have no output ceiling, so keep strict fit off.
         sampling = {
             "temperature": 0.5,
             "top_p": 0.5,
@@ -215,6 +216,7 @@ class SamplingTests(HarnessTestCase):
             "seed": 7,
             "priority": "background",
             "cache_salt": "salt",
+            "splash_require_full_output": False,
         }
         self.assertEqual(set(fields), set(request_fields.CHAT_GENERATION_FIELDS))
         # A value of each field that Chat refuses.
@@ -230,6 +232,10 @@ class SamplingTests(HarnessTestCase):
                 "priority must be foreground, normal, or background",
             ),
             "cache_salt": ("", "cache_salt must be a non-empty string"),
+            "splash_require_full_output": (
+                1,
+                "splash_require_full_output must be a boolean",
+            ),
             "presence_penalty": (3, "presence_penalty must be a number in [-2, 2]"),
             "frequency_penalty": (-3, "frequency_penalty must be a number in [-2, 2]"),
             "repetition_penalty": (0, "repetition_penalty must be a positive number"),

@@ -542,11 +542,12 @@ class Frontend:
                 )
             prompt_tokens = self._completion_prompt(body.get("prompt"))
             remaining_request_time(deadline)
-            requested = body.get("max_tokens")
             max_new = self._output_budget(
-                COMPLETION_DEFAULT_MAX_TOKENS if requested is None else requested,
+                body.get("max_tokens"),
                 prompt_tokens,
                 "max_tokens",
+                body.get("splash_require_full_output"),
+                default=COMPLETION_DEFAULT_MAX_TOKENS,
             )
             return self._generation_job(
                 options, prompt_tokens, max_new, deadline, flags
@@ -1056,7 +1057,12 @@ class Frontend:
                 if "max_completion_tokens" in body
                 else "max_tokens"
             )
-        max_new = self._output_budget(requested, prompt_tokens, output_field)
+        max_new = self._output_budget(
+            requested,
+            prompt_tokens,
+            output_field,
+            body.get("splash_require_full_output"),
+        )
         # Output a grammar ends, or that ignores its stop tokens, thinks as
         # the model does.
         if (
@@ -1197,17 +1203,30 @@ class Frontend:
             budget,
         )
 
-    def _output_budget(self, requested, prompt_tokens, field):
-        """The output token budget requested under the API's field name. It is
-        a ceiling: a request generates up to the end of the context window
-        its prompt leaves, all of it when the request names no budget."""
-        if len(prompt_tokens) >= self.max_context:
+    def _output_budget(
+        self, requested, prompt_tokens, field, require_full, *, default=None
+    ):
+        """Use the endpoint's ceiling unless the client needs the whole
+        allowance to fit. Check the actual prompt, including image pads,
+        before creating a job. This reserves no memory in the engine."""
+        if require_full is not None and not isinstance(require_full, bool):
+            raise APIError(400, "splash_require_full_output must be a boolean")
+        if not require_full and len(prompt_tokens) >= self.max_context:
             raise ContextLengthError(len(prompt_tokens), self.max_context - 1)
         remaining = self.max_context - len(prompt_tokens)
-        max_new = remaining if requested is None else requested
-        if not isinstance(max_new, int) or isinstance(max_new, bool) or max_new <= 0:
+        if requested is None and not require_full:
+            requested = remaining if default is None else default
+        if (
+            not isinstance(requested, int)
+            or isinstance(requested, bool)
+            or requested <= 0
+        ):
             raise APIError(400, f"{field} must be a positive integer")
-        return min(max_new, remaining)
+        if require_full and requested > remaining:
+            raise ContextLengthError(
+                len(prompt_tokens), max(0, self.max_context - requested)
+            )
+        return min(requested, remaining)
 
     def _generation_job(
         self, options, prompt_tokens, max_new, deadline, flags, **fields

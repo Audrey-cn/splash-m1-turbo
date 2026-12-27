@@ -402,6 +402,18 @@ of a long request's KV ([KV on the SSD](server.md#kv-on-the-ssd)). An
 invalid value returns 400 naming the field the request sent. Messages refuses
 a final assistant message (prefill) with 400; `count_tokens` still counts it.
 
+To require the full allowance to fit in the context, send
+`"splash_require_full_output": true` and an explicit positive output limit on
+each request. The field defaults to false. All four generation APIs use
+the limits above. Chat gives `max_completion_tokens` precedence if both names
+are present. A prompt that leaves too little room receives HTTP 400
+(`context_length_exceeded` in the OpenAI APIs) before generation, with the
+largest prompt size that still leaves the requested space. For example, a
+128-token context with a 64-token output limit allows 64 prompt tokens.
+The check uses the entire rendered prompt, including any images or stored
+history. It leaves `count_tokens` unchanged. Stops, grammar completion,
+timeouts and engine capacity can still end a response early.
+
 Chat, text completions, Responses and Messages accept `"ignore_eos":true`
 (default false), as llama.cpp does: the model never selects its own
 stop tokens, and a draft proposal of one is rejected, so generation runs to its
