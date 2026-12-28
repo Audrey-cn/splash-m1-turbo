@@ -42,6 +42,9 @@ class PackagedServerTests(unittest.TestCase):
                     "-c",
                     "import math, os, sys; sys.path.insert(0, os.getcwd()); "
                     "from server import server, documents, agent_budget, agent_intent; "
+                    "scope = agent_intent.Permissions(frozenset({'src/a.py'}), frozenset()); "
+                    "assert agent_intent.decide('Where is Person defined?', scope, [], "
+                    "expanded_reads=True) == 'none'; "
                     "budget = documents.DocumentBudget(deadline=math.inf); "
                     "pages = documents.pdf_content(sys.stdin.read(), budget=budget); "
                     "print(pages[0]['text'])",

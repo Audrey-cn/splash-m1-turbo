@@ -1,4 +1,4 @@
-"""Optional client-side tool choice for explicit Python call-site and edit requests.
+"""Optional client-side tool choice for explicit read and edit requests.
 
 Only the original user command is classified. The client remains responsible
 for checking every generated argument, path and permission before execution.
@@ -6,6 +6,8 @@ for checking every generated argument, path and permission before execution.
 
 import re
 from dataclasses import dataclass
+
+from .agent_reads import match_read
 
 # Recognise complete commands, not fragments of source text, quotations, or a
 # conversation. A formatting suffix cannot introduce a second instruction.
@@ -95,16 +97,23 @@ def _offered(tools, name, keys):
 
 
 def decide(
-    question: str, permissions: Permissions, tools: list | None = None
+    question: str,
+    permissions: Permissions,
+    tools: list | None = None,
+    *,
+    expanded_reads: bool = False,
 ) -> str | dict:
     """Choose a Chat tool on an otherwise automatic first turn.
 
     Pass the current Chat declarations, without prior turns or attachments.
     A recognized command without matching grants or a compatible function
-    returns "none". Other requests outside the grammar keep "auto".
+    returns "none". Only enable expanded_reads for checkout-scoped tools.
+    Other requests outside the grammar keep "auto".
     """
     if not isinstance(question, str) or not isinstance(permissions, Permissions):
         raise TypeError("expected a command string and a Permissions snapshot")
+    if not isinstance(expanded_reads, bool):
+        raise TypeError("expanded_reads must be a boolean")
     # Limit matching to a single short command. An agent should never classify
     # a transcript or a document containing an example command.
     if len(question) <= 1024 and question.splitlines() == [question]:
@@ -128,4 +137,16 @@ def decide(
             if _offered(tools, name, fields.keys()):
                 return {"type": "function", "function": {"name": name}}
             return "none"
-    return "none" if EDIT_REQUEST.match(question) else "auto"
+    if EDIT_REQUEST.match(question):
+        return "none"
+    if expanded_reads and (read := match_read(question)):
+        name, fields = read
+        path = fields.get("path")
+        if not permissions.paths or (
+            path and (len(path) > 160 or path not in permissions.paths)
+        ):
+            return "none"
+        if not _offered(tools, name, fields.keys()):
+            return "none"
+        return {"type": "function", "function": {"name": name}}
+    return "auto"

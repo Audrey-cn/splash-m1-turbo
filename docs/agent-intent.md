@@ -78,3 +78,34 @@ This fallback can still generate a call. Even a named choice constrains only
 the function name. Validate the generated arguments, requested operation,
 path within the checkout and current authorization independently before
 each execution.
+
+## Additional read commands
+
+For tools confined to the current authorized checkout, opt in on an automatic
+first turn with the keyword-only flag `expanded_reads=True`. Omit it to keep
+the original matching rules. This option does not expand edit permissions.
+
+```python
+choice = decide(
+    "Which lines in src/tag.py directly invoke parse?",
+    grants,
+    tools,
+    expanded_reads=True,
+)
+assert choice == {"type": "function", "function": {"name": "find_calls"}}
+```
+
+| Function | Required string fields | Example |
+| --- | --- | --- |
+| `find_calls` | `path`, `symbol` | 请在 src/tag.py 中，哪些行调用了 parse？ |
+| `find_definition` | `symbol` | Where is parse defined? |
+| `show_diff` | `path` | Show the unstaged diff for src/tag.py. |
+
+The additional patterns accept single printable English or Chinese commands
+of at most 384 characters. A named file must be an allowed relative Python
+path. A definition lookup has no path argument. Only offer it if the executor
+restricts its search **and results** to the current nonempty read scope.
+Use the same closed schemas as above. For recognized reads, unavailable or
+conflicting declarations or a missing grant produce `"none"`. Unmatched
+wording, including compound actions, keeps the original policy. Check the
+model's arguments independently, including whether they match the request.

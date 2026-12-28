@@ -47,6 +47,7 @@ SERVER_FILES = (
     "server.py",
     "agent_budget.py",
     "agent_intent.py",
+    "agent_reads.py",
     "backend.py",
     "constraints.py",
     "output.py",
