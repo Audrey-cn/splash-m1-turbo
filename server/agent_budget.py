@@ -159,13 +159,21 @@ def _single_result(first, answer):
 
 
 def final_value_request(
-    first: dict, followup: dict, limit: int, measure: Callable[[dict], int]
+    first: dict,
+    followup: dict,
+    limit: int,
+    measure: Callable[[dict], int],
+    *,
+    plain_line: bool = False,
 ) -> dict:
     """Keep the original Chat template for a direct answer after one verified tool.
 
     The caller alone authorizes the tool, validates its output and decides that
     no further reasoning is needed. The returned request shares nested history.
+    Set plain_line only when the user requested one unformatted line.
     """
+    if type(plain_line) is not bool:
+        raise ValueError("expected a boolean plain_line")
     for body, enabled in ((first, True), (followup, False)):
         options = body.get("chat_template_kwargs")
         if (
@@ -198,5 +206,14 @@ def final_value_request(
         chat_template_kwargs={"enable_thinking": True},
         thinking_token_budget=0,
     )
+    if plain_line:
+        reminder = {
+            "role": "user",
+            "content": (
+                "Return only the requested value as one plain text line. "
+                "Do not add Markdown, backticks or a code block."
+            ),
+        }
+        request["messages"] = [*followup["messages"], reminder]
     ensure_fit(request, limit, measure)
     return request

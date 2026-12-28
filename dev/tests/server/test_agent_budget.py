@@ -137,6 +137,33 @@ class FinalValueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             final_value_request(self.first, self.answer, 99, measure)
 
+    def test_plain_line_adds_a_counted_instruction_after_the_exact_result(self):
+        original = copy.deepcopy(self.answer)
+        calls = []
+
+        def measure(request):
+            calls.append(copy.deepcopy(request))
+            return 68
+
+        result = final_value_request(
+            self.first, self.answer, 100, measure, plain_line=True
+        )
+        self.assertEqual(calls, [result])
+        self.assertEqual(self.answer, original)
+        self.assertEqual(result["messages"][:-1], original["messages"])
+        self.assertEqual(result["messages"][-1]["role"], "user")
+        self.assertIn("one plain text line", result["messages"][-1]["content"])
+        self.assertEqual(result["thinking_token_budget"], 0)
+        with self.assertRaises(ValueError):
+            final_value_request(self.first, self.answer, 99, measure, plain_line=True)
+
+    def test_plain_line_requires_explicit_boolean(self):
+        for value in (None, 0, 1, "false"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                final_value_request(
+                    self.first, self.answer, 100, self.fail, plain_line=value
+                )
+
     def test_rejects_changed_context_before_counting(self):
         for change in (
             {"model": "other"},

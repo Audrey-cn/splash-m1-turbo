@@ -121,3 +121,11 @@ and calls `count` on the transformed request. A mismatched request or
 insufficient remaining space raises `ValueError`. The new dictionary shares
 the nested messages and tools with the caller. Keep them unchanged between
 counting and sending. The helper never executes tools or grants permission.
+
+For an explicit request for one unformatted line (for example, the
+added line of a patch), the client may pass `plain_line=True`. This appends
+a user-role formatting reminder **after** the tool result and counts the
+complete request again. The existing history and tool output are unchanged.
+Reserve space for this reminder when planning the path. It is a hint,
+so validate the actual answer. Keep the default for multiline, structured
+or Markdown responses.
