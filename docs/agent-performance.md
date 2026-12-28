@@ -2,9 +2,24 @@
 
 [English home](../README.md) · [中文首页](../README.zh-CN.md) · [Cache runs](agent-cache-runs.csv) · [Tool results](agent-tool-results.csv)
 
-These are paired feature experiments on one M1 Max (24 GPU cores, 64 GB), using a local Qwen4-35B-A3B-Uncen-MLX model and draft, NVFP4 KV, a 131,072-token limit and two request lanes. The 20 GiB budget includes an 8 GiB streamed expert allowance. We varied the features under test within each experiment. A direct comparison of two released binaries is still pending.
+## Source builds · 整版对照
 
-本页汇总单机、同模型的功能开关对照。缓存计时与开发任务完成率来自两套实验，收益不能叠加。尚未用两个完整发行包对跑。原始项目输入、模型和本机草稿未随数据公开，表格可供复算统计值。
+[Download the 12 anonymized pairs](agent-version-pairs.csv) · [Client example](agent-budget.md#direct-answer-after-one-tool-call)
+
+We built the native engine and staged the runtime for each source revision on one M1 Max (24 GPU cores, 64 GB). Both used the same local Qwen4-35B-A3B-Uncen-MLX, Python dependencies, NVFP4 KV, two request lanes and 20 GiB including 8 GiB for streamed experts. Each of the 24 processes started with a separate empty cache. OS file caches could persist. This comparison covers source builds with explicit client settings. The published installer was not tested.
+
+- `f4cdec7d` used automatic selection after the initial pair and switched the thinking template off for tool results. `301db43a` used compact warmup, adaptive retention, stable tools, full output checks, expanded intent routing and direct answers with the original template and zero new reasoning budget. Requests for one raw line of code also used the optional formatting hint.
+- Three pinned project slices × two lengths × two runs per version. We reversed the order for each repeat. Each ten-task run used two named IDE actions, seven concrete requests including rewordings, and one ambiguous edit. The initial prompts measured 65,527–65,557 or 129,528–129,560 tokens within 131,072. Generation limits were 640 and 128 tokens. Each arm generated 228 responses. The project inputs, traces and weights remain private.
+- We executed scoped tools in temporary Git directories. Success required the right tool, exact arguments, verified execution and the requested answer, or a precise clarification without any tool call. Concrete requests beyond the two named actions improved from 47/84 to 83/84 strict successes. Across all tasks, 37 outcomes improved and one regressed. The regression was an ambiguous edit. Output totals differed (10,050 vs 11,569 tokens).
+- CSV times are seconds. `span` runs from process creation through the last HTTP response, including client work. `pair` ends at the first two final answers. Both versions matched on arguments, results and answers for those two tasks in every pair. Median paired savings were 49.5% for that subset and 45.5% for the full run (range 41.3–53.9%). Compute each reduction as `1 - new_span / old_span`, then take the median. `first` measures just the first dual tool-result HTTP batch. `fresh` counts uncached prompt tokens. `rep` starts at zero and `old_ran_first` records order.
+
+三个项目使用锁定提交的源码切片，每个版本在独立空缓存进程里跑 12 组，每组十题。两个版本分别编译并按发布清单组装，使用同一模型和依赖。对照涵盖客户端策略与服务端开关，不能把组合收益归到单个功能。每组最先指定工具的两题在两边都答对，参数、执行结果及答案一致，从启动到两题完成的耗时降幅中位数为 49.5%。全部十题的降幅中位数为 45.5%，范围 41.3%–53.9%。模型首次预填和原生解码速度仍需单独测量。
+
+## Earlier feature comparisons · 早期单项测试
+
+The following cache and routing tests used separate workloads on the same machine. Their gains cannot be added to the source comparison above.
+
+以下缓存计时与工具路由来自早期独立实验，与整版收益不能叠加。
 
 ## Time to finish a branching task
 

@@ -10,16 +10,18 @@
 
 ## Agent performance on M1 Max
 
-**Four long-context runs took 24 min 11 s instead of 43 min 15 s.** Both configurations returned the same 36 correct responses and generated 328 tokens. Most of the **44% time saving** came from reusing work when the agent switched branches.
+**45.5% less time per ten-task run. Strict completion rose from 60.8% to 90.8%.** Across three development projects, the new configuration finished faster and completed more tasks in all 12 pairs.
 
-| Workload | Baseline | With opt-in controls |
+| Workload | Earlier source `f4cdec7d` | With opt-in controls `301db43a` |
 | :--- | ---: | ---: |
-| 64K · nine requests, mean of two runs | 457.9 s | **257.9 s** |
-| Near 128K · nine requests, mean of two runs | 839.7 s | **467.5 s** |
-| ↳ Third branch alone, near 128K | 428.2 s | **12.6 s · ~34× faster** |
-| Separate development test · strict task completion | 124/252 (49.2%) | **197/252 (78.2%)** |
+| 64K · median time for ten tasks | 458.5 s | **252.6 s** |
+| Near 128K · median time for ten tasks | 876.1 s | **463.7 s** |
+| Strict task completions | 73/120 | **109/120** |
+| Total input tokens processed by prefill | 2,359,305 | **1,180,043** |
 
-One 64 GB M1 Max, Qwen4-35B-A3B, two lanes, 20 GiB total budget including 8 GiB for streamed experts. The 34× figure applies to a cached branch. Cold requests sometimes took longer. The development test compares two client routing policies on repeated tasks across three projects. Held-out paraphrases stayed at 6/36.
+The biggest saving came after the first tool calls. Near 128K, the median wait for those two answers fell from **408.1 s to 2.0 s** by reusing the long prefix. The first read of a new context showed no consistent speedup. Ambiguous edits still prompted the required clarification in only 2/12 trials on each side.
+
+One 64 GB M1 Max, Qwen4-35B-A3B, two lanes, 20 GiB total including 8 GiB for streamed experts. The headline is the median of paired time reductions, including startup. Each project and length ran twice in opposite version order.
 
 [Measurements and limitations](docs/agent-performance.md) · [Cache setup](docs/agent-cache.md) · [Output budgeting](docs/agent-budget.md) · [Tool selection](docs/agent-intent.md) · [Startup warmup](docs/compact-warmup.md)
 
