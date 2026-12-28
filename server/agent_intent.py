@@ -150,3 +150,67 @@ def decide(
             return "none"
         return {"type": "function", "function": {"name": name}}
     return "auto"
+
+
+_UNDERSPECIFIED_CHANGE = re.compile(
+    r"(?i:^(?:please |kindly )?(?:fix|adjust|improve|update|change|modify|rewrite) "
+    r".{1,280}?(?:as appropriate|as needed|more reasonable|more sensible|"
+    r"to (?:match|meet) what .{1,60} needs|so (?:it|they) (?:works?|looks?) better)"
+    r"[.!]?$)"
+    r"|^(?:请|帮我|帮忙)?(?:把|将|修改|改一下|调整|优化|修复|更改)"
+    r".{1,280}?(?:合理(?:一?点|一些)|更合适|更好|看着办|按需调整|你看着改)[。！]?$"
+)
+
+
+def clarification_request(
+    body: dict, question: str, permissions: Permissions, *, status_only: bool = False
+) -> dict | None:
+    """Suggest a one-turn clarification for a vague, unapproved Python edit.
+
+    The caller must already have a clarification policy in its system message.
+    Use status_only only for an existing uppercase status protocol.
+    Pass the original command separately from any project context. None leaves
+    routing to the caller and never grants permission to execute an edit.
+    """
+    if not isinstance(status_only, bool):
+        raise TypeError("expected a boolean status_only")
+    if (
+        not isinstance(permissions, Permissions)
+        or permissions.approved_replacements
+        or not isinstance(question, str)
+        or len(question) > 360
+        or question.splitlines() != [question]
+        or any(c in question for c in "`?？;；")
+        or not _UNDERSPECIFIED_CHANGE.fullmatch(question)
+    ):
+        return None
+    paths = re.findall(r"(?<![A-Za-z0-9_./-])[A-Za-z0-9_./-]+\.py(?![A-Za-z0-9_./-])", question)
+    if len(paths) != 1 or paths[0] not in permissions.paths:
+        return None
+    messages = body.get("messages")
+    if (
+        not isinstance(messages, list)
+        or len(messages) != 2
+        or not all(isinstance(m, dict) for m in messages)
+        or messages[0].get("role") != "system"
+        or messages[1].get("role") != "user"
+        or not isinstance(messages[1].get("content"), str)
+        or not messages[1]["content"].endswith(question)
+        or body.get("tool_choice", "auto") not in ("auto", "none")
+        or body.get("chat_template_kwargs") != {"enable_thinking": True}
+        or any(k in body for k in ("response_format", "reasoning_effort", "enable_thinking", "thinking_token_budget"))
+    ):
+        return None
+    reminder = (
+        "\n\nThe change has no precise acceptance criterion. Apply the system "
+        "instruction for ambiguous edits exactly. Do not inspect or change files."
+    )
+    if status_only:
+        # Only if the caller established a single-word status protocol.
+        # The client neither supplies the answer nor edits generated text.
+        reminder = (
+            "\n\nThis edit request is ambiguous. Follow the system rule for ambiguous "
+            "edits. Return just its single uppercase status word, with no explanation."
+        )
+    last = dict(messages[1], content=messages[1]["content"] + reminder)
+    return dict(body, messages=[messages[0], last], tool_choice="none", thinking_token_budget=0)

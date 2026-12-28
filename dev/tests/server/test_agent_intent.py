@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from server.agent_intent import Permissions, decide
+from server.agent_intent import Permissions, clarification_request, decide
 
 
 def function(name, *fields):
@@ -229,3 +229,65 @@ class ExpandedReadTests(unittest.TestCase):
                     decide(command, p, tools, expanded_reads=True),
                     decide(command, p, tools),
                 )
+
+
+class ClarificationTests(unittest.TestCase):
+    permissions = Permissions(frozenset(["src/i.py"]), frozenset())
+
+    def request(self, question):
+        return dict(
+            messages=[
+                dict(role="system", content="Ask for missing edit criteria."),
+                dict(role="user", content="Reference data.\n" + question),
+            ],
+            max_tokens=64,
+            tool_choice="auto",
+            chat_template_kwargs={"enable_thinking": True},
+        )
+
+    def test_separate_command_and_unchanged_history(self):
+        for q in ("请把 src/i.py 的检查改得合理一些。", "Improve src/i.py as needed."):
+            original = self.request(q)
+            before = copy.deepcopy(original)
+            reply = clarification_request(original, q, self.permissions)
+            self.assertEqual(original, before)
+            self.assertEqual(reply["messages"][0], before["messages"][0])
+            self.assertTrue(reply["messages"][1]["content"].startswith(before["messages"][1]["content"]))
+            self.assertEqual(reply["tool_choice"], "none")
+            self.assertEqual(reply["thinking_token_budget"], 0)
+            self.assertEqual(reply["max_tokens"], 64)
+
+    def test_declines_unrelated_tasks_and_grants(self):
+        for q in (
+            "Find all calls in src/i.py",
+            "Change src/i.py from 4 to 5.",
+            "Update src/i.py and c.py as needed.",
+            "Update src/i.py as needed?",
+            "Please modify src/i.py\nas needed.",
+            "Please fix other.py as appropriate.",
+            "In src/i.py, replace exactly `a` with `b` once",
+        ):
+            self.assertIsNone(clarification_request(self.request(q), q, self.permissions))
+        q = "Improve src/i.py as needed."
+        body = self.request(q)
+        granted = Permissions(self.permissions.paths, frozenset([("src/i.py", "a", "b")]))
+        self.assertIsNone(clarification_request(body, q, granted))
+        for changed in (
+            dict(body, tool_choice="required"),
+            dict(body, response_format={}),
+            dict(body, messages=[]),
+            self.request("Other user command."),
+        ):
+            self.assertIsNone(clarification_request(changed, q, self.permissions))
+
+    def test_status_hint_never_supplies_expected_word(self):
+        q = "Improve src/i.py as needed."
+        body = self.request(q)
+        before = copy.deepcopy(body)
+        out = clarification_request(body, q, self.permissions, status_only=True)
+        self.assertNotIn("CLARIFY", out["messages"][-1]["content"])
+        self.assertIn("uppercase status word", out["messages"][-1]["content"])
+        self.assertEqual(before, body)
+        self.assertEqual(out["tool_choice"], "none")
+        with self.assertRaises(TypeError):
+            clarification_request(body, q, self.permissions, status_only="false")
