@@ -1,0 +1,7 @@
+context_k,question_set,paired_attempts,initial_success,expanded_success,lost_attempts
+64,original,48,33,42,0
+64,rewrite,24,10,22,0
+64,blind,12,2,2,0
+128,original,96,55,81,2
+128,rewrite,48,20,46,0
+128,blind,24,4,4,0

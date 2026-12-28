@@ -8,6 +8,25 @@
 
 [Download](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) · [Quick start](#quick-start) · [Engineering log](M1_MAX_TURBO_GUIDE.md) · [Community benchmarks](#community-benchmarks)
 
+## Agent performance on M1 Max
+
+**Four long-context runs took 24 min 11 s instead of 43 min 15 s.** Both configurations returned the same 36 correct responses and generated 328 tokens. Most of the **44% time saving** came from reusing work when the agent switched branches.
+
+| Workload | Baseline | With opt-in controls |
+| :--- | ---: | ---: |
+| 64K · nine requests, mean of two runs | 457.9 s | **257.9 s** |
+| Near 128K · nine requests, mean of two runs | 839.7 s | **467.5 s** |
+| ↳ Third branch alone, near 128K | 428.2 s | **12.6 s · ~34× faster** |
+| Separate development test · strict task completion | 124/252 (49.2%) | **197/252 (78.2%)** |
+
+One 64 GB M1 Max, Qwen4-35B-A3B, two lanes, 20 GiB total budget including 8 GiB for streamed experts. The 34× figure applies to a cached branch. Cold requests sometimes took longer. The development test compares two client routing policies on repeated tasks across three projects. Held-out paraphrases stayed at 6/36.
+
+[Measurements and limitations](docs/agent-performance.md) · [Cache setup](docs/agent-cache.md) · [Output budgeting](docs/agent-budget.md) · [Tool selection](docs/agent-intent.md) · [Startup warmup](docs/compact-warmup.md)
+
+These options are available in the `m1-turbo` source tree. Defaults are unchanged. The v1.8.1 download predates these changes.
+
+## Historical decode measurements
+
 | Structured JSON peak | Hermes · 64K context | Configured context limit |
 | :--- | :--- | :--- |
 | **97.2 tok/s** | **65.7–72.0 tok/s** | **128K** |
