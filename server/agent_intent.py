@@ -184,8 +184,15 @@ def clarification_request(
         or not _UNDERSPECIFIED_CHANGE.fullmatch(question)
     ):
         return None
-    paths = re.findall(r"(?<![A-Za-z0-9_./-])[A-Za-z0-9_./-]+\.py(?![A-Za-z0-9_./-])", question)
-    if len(paths) != 1 or paths[0] not in permissions.paths:
+    paths = re.findall(
+        r"(?<![A-Za-z0-9_./-])[A-Za-z0-9_./-]+\.py(?![A-Za-z0-9_./-])", question
+    )
+    if (
+        len(paths) != 1
+        or paths[0] not in permissions.paths
+        or len(paths[0]) > 160
+        or any(part in ("", ".", "..") for part in paths[0].split("/"))
+    ):
         return None
     messages = body.get("messages")
     if (
@@ -193,12 +200,25 @@ def clarification_request(
         or len(messages) != 2
         or not all(isinstance(m, dict) for m in messages)
         or messages[0].get("role") != "system"
+        or not isinstance(messages[0].get("content"), str)
+        or not messages[0]["content"].strip()
         or messages[1].get("role") != "user"
         or not isinstance(messages[1].get("content"), str)
-        or not messages[1]["content"].endswith(question)
+        or not (
+            messages[1]["content"] == question
+            or messages[1]["content"].endswith("\n" + question)
+        )
         or body.get("tool_choice", "auto") not in ("auto", "none")
         or body.get("chat_template_kwargs") != {"enable_thinking": True}
-        or any(k in body for k in ("response_format", "reasoning_effort", "enable_thinking", "thinking_token_budget"))
+        or any(
+            k in body
+            for k in (
+                "response_format",
+                "reasoning_effort",
+                "enable_thinking",
+                "thinking_token_budget",
+            )
+        )
     ):
         return None
     reminder = (
@@ -213,4 +233,6 @@ def clarification_request(
             "edits. Return just its single uppercase status word, with no explanation."
         )
     last = dict(messages[1], content=messages[1]["content"] + reminder)
-    return dict(body, messages=[messages[0], last], tool_choice="none", thinking_token_budget=0)
+    return dict(
+        body, messages=[messages[0], last], tool_choice="none", thinking_token_budget=0
+    )

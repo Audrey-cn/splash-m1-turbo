@@ -252,7 +252,11 @@ class ClarificationTests(unittest.TestCase):
             reply = clarification_request(original, q, self.permissions)
             self.assertEqual(original, before)
             self.assertEqual(reply["messages"][0], before["messages"][0])
-            self.assertTrue(reply["messages"][1]["content"].startswith(before["messages"][1]["content"]))
+            self.assertTrue(
+                reply["messages"][1]["content"].startswith(
+                    before["messages"][1]["content"]
+                )
+            )
             self.assertEqual(reply["tool_choice"], "none")
             self.assertEqual(reply["thinking_token_budget"], 0)
             self.assertEqual(reply["max_tokens"], 64)
@@ -267,10 +271,14 @@ class ClarificationTests(unittest.TestCase):
             "Please fix other.py as appropriate.",
             "In src/i.py, replace exactly `a` with `b` once",
         ):
-            self.assertIsNone(clarification_request(self.request(q), q, self.permissions))
+            self.assertIsNone(
+                clarification_request(self.request(q), q, self.permissions)
+            )
         q = "Improve src/i.py as needed."
         body = self.request(q)
-        granted = Permissions(self.permissions.paths, frozenset([("src/i.py", "a", "b")]))
+        granted = Permissions(
+            self.permissions.paths, frozenset([("src/i.py", "a", "b")])
+        )
         self.assertIsNone(clarification_request(body, q, granted))
         for changed in (
             dict(body, tool_choice="required"),
@@ -291,3 +299,33 @@ class ClarificationTests(unittest.TestCase):
         self.assertEqual(out["tool_choice"], "none")
         with self.assertRaises(TypeError):
             clarification_request(body, q, self.permissions, status_only="false")
+
+    def test_requires_an_isolated_command_and_canonical_path(self):
+        for path in ("../i.py", "src//i.py", "/i.py", "src/./i.py"):
+            q = f"Improve {path} as needed."
+            scope = Permissions(frozenset([path]), frozenset())
+            self.assertIsNone(clarification_request(self.request(q), q, scope))
+        q = "Improve src/i.py as needed."
+        body = self.request("Example: " + q)
+        self.assertIsNone(clarification_request(body, q, self.permissions))
+        body = self.request(q)
+        body["messages"][0]["content"] = " "
+        self.assertIsNone(clarification_request(body, q, self.permissions))
+
+    def test_counts_the_actual_status_request(self):
+        from server.agent_budget import ensure_fit
+
+        q = "Improve src/i.py as needed."
+        body = self.request(q)
+        body["messages"][1]["content"] = q
+        request = clarification_request(body, q, self.permissions, status_only=True)
+        counts = []
+
+        def measure(raw):
+            counts.append(raw)
+            return 100
+
+        self.assertEqual(ensure_fit(request, 164, measure), 100)
+        with self.assertRaises(ValueError):
+            ensure_fit(request, 163, measure)
+        self.assertEqual(counts, [request, request])

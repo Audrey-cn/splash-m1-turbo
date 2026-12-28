@@ -109,3 +109,30 @@ Use the same closed schemas as above. For recognized reads, unavailable or
 conflicting declarations or a missing grant produce `"none"`. Unmatched
 wording, including compound actions, keeps the original policy. Check the
 model's arguments independently, including whether they match the request.
+
+## Clarifying a vague edit
+
+Call `clarification_request` only when the system message already specifies
+how to handle ambiguous edits. Use `status_only=True` only if the contract
+requires one uppercase status word. For a conversational policy, omit it.
+An ordinary automatic first turn can use the following sequence.
+
+```python
+from server.agent_budget import ensure_fit
+from server.agent_intent import clarification_request, decide
+
+# The system policy already specifies an uppercase clarification status.
+# The user message is the raw command, optionally after context and a newline.
+candidate = clarification_request(body, command, grants, status_only=True)
+if candidate is None:
+    candidate = dict(body, tool_choice=decide(command, grants, body["tools"]))
+ensure_fit(candidate, limit, count_tokens)
+```
+
+The helper handles a limited set of English and Chinese requests for one
+in-scope Python file with no approved replacement. It expects a system and a
+user message and an explicit thinking-enabled template. On a match it appends
+a reminder, keeps the template, disables tools and sets the new reasoning
+budget to zero. It leaves the original request unchanged. Validate the reply
+against your own protocol before asking the user for details. A miss leaves
+the routing decision to the client. Neither path authorizes a file operation.

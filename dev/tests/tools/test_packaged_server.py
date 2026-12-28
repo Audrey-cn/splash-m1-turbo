@@ -43,6 +43,7 @@ class PackagedServerTests(unittest.TestCase):
                     "import math, os, sys; sys.path.insert(0, os.getcwd()); "
                     "from server import server, documents, agent_budget, agent_intent; "
                     "assert callable(agent_budget.final_value_request); "
+                    "assert callable(agent_intent.clarification_request); "
                     "scope = agent_intent.Permissions(frozenset({'src/a.py'}), frozenset()); "
                     "assert agent_intent.decide('Where is Person defined?', scope, [], "
                     "expanded_reads=True) == 'none'; "
