@@ -104,3 +104,99 @@ def ensure_fit(body: dict, limit: int, measure: Callable[[dict], int]) -> int:
             f"{turn.output_tokens} output > {limit}"
         )
     return turn.input_tokens
+
+
+def _single_result(first, answer):
+    history = first.get("messages")
+    messages = answer.get("messages")
+    if (
+        not isinstance(history, list)
+        or not history
+        or not isinstance(messages, list)
+        or len(messages) != len(history) + 2
+        or messages[:-2] != history
+    ):
+        raise ValueError("expected the original history and one call and result")
+    assistant, tool = messages[-2:]
+    if (
+        not isinstance(assistant, dict)
+        or assistant.get("role") != "assistant"
+        or not isinstance(tool, dict)
+        or tool.get("role") != "tool"
+        or "content" not in tool
+    ):
+        raise ValueError("expected an assistant call followed by a tool result")
+    calls = assistant.get("tool_calls")
+    if not isinstance(calls, list) or len(calls) != 1 or not isinstance(calls[0], dict):
+        raise ValueError("expected exactly one function call")
+    call = calls[0]
+    identifier = call.get("id")
+    if (
+        not isinstance(identifier, str)
+        or not identifier
+        or tool.get("tool_call_id") != identifier
+    ):
+        raise ValueError("unmatched tool result")
+    fn = call.get("function")
+    if call.get("type") != "function" or not isinstance(fn, dict):
+        raise ValueError("expected a function call")
+    name = fn.get("name")
+    offered = first.get("tools")
+    if (
+        not isinstance(name, str)
+        or not name
+        or not isinstance(offered, list)
+        or sum(
+            isinstance(item, dict)
+            and item.get("type") == "function"
+            and isinstance(item.get("function"), dict)
+            and item["function"].get("name") == name
+            for item in offered
+        )
+        != 1
+    ):
+        raise ValueError("expected one matching tool declaration")
+
+
+def final_value_request(
+    first: dict, followup: dict, limit: int, measure: Callable[[dict], int]
+) -> dict:
+    """Keep the original Chat template for a direct answer after one verified tool.
+
+    The caller alone authorizes the tool, validates its output and decides that
+    no further reasoning is needed. The returned request shares nested history.
+    """
+    for body, enabled in ((first, True), (followup, False)):
+        options = body.get("chat_template_kwargs")
+        if (
+            not isinstance(options, dict)
+            or len(options) != 1
+            or options.get("enable_thinking") is not enabled
+            or "enable_thinking" in body
+            or "reasoning_effort" in body
+        ):
+            raise ValueError(
+                "expected an explicit template switch from thinking on to off"
+            )
+    for key in (
+        "model",
+        "cache_salt",
+        "tools",
+        "parallel_tool_calls",
+        "splash_stable_tools",
+    ):
+        if first.get(key) != followup.get(key):
+            raise ValueError(f"changed request field {key}")
+    budget = followup.get("thinking_token_budget")
+    if followup.get("tool_choice") != "none" or (
+        budget is not None and (type(budget) is not int or budget != 0)
+    ):
+        raise ValueError("expected a direct answer without more tools or reasoning")
+    _single_result(first, followup)
+    request = dict(
+        followup,
+        chat_template_kwargs={"enable_thinking": True},
+        thinking_token_budget=0,
+    )
+    ensure_fit(request, limit, measure)
+    return request

@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from server.agent_budget import Turn, ensure_fit, plan_context
+from server.agent_budget import Turn, ensure_fit, final_value_request, plan_context
 
 
 class AgentBudgetTests(unittest.TestCase):
@@ -81,3 +81,105 @@ class AgentBudgetTests(unittest.TestCase):
                 if type(n) is not int or n != 0:
                     with self.assertRaises(ValueError):
                         plan_context(50, 100, [[Turn(1, 2)]], margin=n)
+
+
+class FinalValueTests(unittest.TestCase):
+    def setUp(self):
+        self.first = {
+            "model": "test",
+            "cache_salt": "a",
+            "messages": [{"role": "user", "content": "Read the size."}],
+            "tools": [{"type": "function", "function": {"name": "size"}}],
+            "tool_choice": "auto",
+            "parallel_tool_calls": False,
+            "chat_template_kwargs": {"enable_thinking": True},
+            "max_tokens": 500,
+        }
+        call = {
+            "type": "function",
+            "id": "t",
+            "function": {"name": "size", "arguments": "{}"},
+        }
+        self.answer = {
+            **copy.deepcopy(self.first),
+            "tool_choice": "none",
+            "max_tokens": 32,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        self.answer["messages"].extend(
+            [
+                {
+                    "role": "assistant",
+                    "reasoning_content": "Lookup",
+                    "tool_calls": [call],
+                },
+                {"role": "tool", "tool_call_id": "t", "content": "8G"},
+            ]
+        )
+
+    def test_recounts_the_final_template_before_sending(self):
+        first, answer = copy.deepcopy((self.first, self.answer))
+        expected = dict(
+            self.answer,
+            chat_template_kwargs={"enable_thinking": True},
+            thinking_token_budget=0,
+        )
+        calls = []
+
+        def measure(request):
+            calls.append(request)
+            return 68
+
+        actual = final_value_request(self.first, self.answer, 100, measure)
+        self.assertEqual(calls, [expected])
+        self.assertEqual(actual, expected)
+        self.assertEqual((self.first, self.answer), (first, answer))
+        with self.assertRaises(ValueError):
+            final_value_request(self.first, self.answer, 99, measure)
+
+    def test_rejects_changed_context_before_counting(self):
+        for change in (
+            {"model": "other"},
+            {"tools": []},
+            {"cache_salt": "b"},
+            {"tool_choice": "auto"},
+            {"parallel_tool_calls": True},
+            {"messages": None},
+            {"messages": self.answer["messages"][:-1]},
+            {"thinking_token_budget": 10},
+            {"thinking_token_budget": False},
+            {"enable_thinking": False},
+            {"reasoning_effort": "none"},
+            {"chat_template_kwargs": {"enable_thinking": 0}},
+            {"chat_template_kwargs": {"enable_thinking": False, "custom": 1}},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                final_value_request(
+                    self.first, dict(self.answer, **change), 100, self.fail
+                )
+        with self.assertRaises(ValueError):
+            final_value_request(
+                dict(self.first, chat_template_kwargs={}), self.answer, 100, self.fail
+            )
+
+    def test_rejects_mismatched_tool_results(self):
+        for change in ("history", "role", "id", "extra", "missing", "unknown", "empty"):
+            body = copy.deepcopy(self.answer)
+            msg = body["messages"]
+            calls = msg[-2]["tool_calls"]
+            if change == "history":
+                msg[0]["content"] = "A different question"
+            elif change == "role":
+                msg[-1]["role"] = "user"
+            elif change == "id":
+                msg[-1]["tool_call_id"] = "another"
+            elif change == "extra":
+                calls.append(calls[0])
+            elif change == "missing":
+                msg[-2]["tool_calls"] = []
+            elif change == "unknown":
+                calls[0]["function"]["name"] = "different"
+            elif change == "empty":
+                msg[-1]["tool_call_id"] = calls[0]["id"] = ""
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                final_value_request(self.first, body, 100, self.fail)

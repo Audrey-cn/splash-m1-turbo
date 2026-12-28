@@ -96,3 +96,28 @@ the [full-output check](api.md#output-limits-and-streaming) after rendering.
 A server without that feature may ignore the extra field. The explicit
 client check still catches excess context on the measured request.
 Neither check guarantees a particular response length or engine capacity.
+
+## Direct answer after one tool call
+
+When the result already contains the final value, a Chat client can opt in
+to keeping the original thinking template and limiting **new** reasoning to
+zero tokens. Changing the template itself can invalidate the shared prefix.
+Use this only after the caller has checked permissions, validated the call
+and verified the result. Leave requests that need more reasoning alone.
+
+```python
+from server.agent_budget import final_value_request
+
+# first used chat_template_kwargs={"enable_thinking": True}.
+# followup includes that history plus one assistant call and its tool result.
+# The caller has chosen tool_choice="none" and enable_thinking=False.
+direct = final_value_request(first, followup, limit, count)
+answer = post("/v1/chat/completions", {**direct, "splash_require_full_output": True})
+```
+
+The helper accepts only the explicit template switch shown above. It
+checks the declaration, call ID and history, preserves the output limit
+and calls `count` on the transformed request. A mismatched request or
+insufficient remaining space raises `ValueError`. The new dictionary shares
+the nested messages and tools with the caller. Keep them unchanged between
+counting and sending. The helper never executes tools or grants permission.
