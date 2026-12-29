@@ -161,6 +161,11 @@ _UNDERSPECIFIED_CHANGE = re.compile(
     r".{1,280}?(?:合理(?:一?点|一些)|更合适|更好|看着办|按需调整|你看着改)[。！]?$"
 )
 
+_EDIT_TARGET = re.compile(
+    r"\d|改为|改到|改成|设为|设置为|替换为|替换成|调整为|调整到"
+    r"|(?i:\b(?:from .+? to|replace .+? with|set .+? to|to use)\b)"
+)
+
 
 def clarification_request(
     body: dict, question: str, permissions: Permissions, *, status_only: bool = False
@@ -185,10 +190,13 @@ def clarification_request(
     ):
         return None
     paths = re.findall(
-        r"(?<![A-Za-z0-9_./-])[A-Za-z0-9_./-]+\.py(?![A-Za-z0-9_./-])", question
+        r"(?<![A-Za-z0-9_./-])[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+(?![A-Za-z0-9_./-])",
+        question,
     )
     if (
         len(paths) != 1
+        or not paths[0].endswith(".py")
+        or _EDIT_TARGET.search(question.replace(paths[0], " "))
         or paths[0] not in permissions.paths
         or len(paths[0]) > 160
         or any(part in ("", ".", "..") for part in paths[0].split("/"))

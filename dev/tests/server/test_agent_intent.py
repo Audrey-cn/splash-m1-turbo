@@ -261,6 +261,20 @@ class ClarificationTests(unittest.TestCase):
             self.assertEqual(reply["thinking_token_budget"], 0)
             self.assertEqual(reply["max_tokens"], 64)
 
+    def test_specific_targets_and_mixed_files_keep_normal_routing(self):
+        for q in (
+            "修改 src/i.py，把超时从 5 秒改为 10 秒，这样更合理一点。",
+            "请把 src/i.py 的阈值设为 10，这样更好。",
+            "Change src/i.py from strict to permissive as needed.",
+            "Update src/i.py to use a 10s timeout as needed.",
+            "Update src/i.py and README.md as needed.",
+            "请把 src/i.py 和 config.yaml 改得更合适。",
+        ):
+            with self.subTest(q=q):
+                self.assertIsNone(
+                    clarification_request(self.request(q), q, self.permissions)
+                )
+
     def test_declines_unrelated_tasks_and_grants(self):
         for q in (
             "Find all calls in src/i.py",

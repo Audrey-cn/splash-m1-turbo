@@ -130,8 +130,11 @@ ensure_fit(candidate, limit, count_tokens)
 ```
 
 The helper handles a limited set of English and Chinese requests for one
-in-scope Python file with no approved replacement. It expects a system and a
-user message and an explicit thinking-enabled template. On a match it appends
+in-scope Python file with no approved replacement. An additional filename
+with an extension, digits outside the path or common replacement phrases
+leave routing to the caller. This heuristic can miss other specific edits.
+It expects a system and a user message and an explicit thinking-enabled
+template. On a match it appends
 a reminder, keeps the template, disables tools and sets the new reasoning
 budget to zero. It leaves the original request unchanged. Validate the reply
 against your own protocol before asking the user for details. A miss leaves
