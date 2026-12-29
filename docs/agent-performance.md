@@ -15,6 +15,30 @@ We built the native engine and staged the runtime for each source revision on on
 
 三个项目使用锁定提交的源码切片，每个版本在独立空缓存进程里跑 12 组，每组十题。两个版本分别编译并按发布清单组装，使用同一模型和依赖。对照涵盖客户端策略与服务端开关，不能把组合收益归到单个功能。每组最先指定工具的两题在两边都答对，参数、执行结果及答案一致，从启动到两题完成的耗时降幅中位数为 49.5%。全部十题的降幅中位数为 45.5%，范围 41.3%–53.9%。模型首次预填和原生解码速度仍需单独测量。
 
+## Clarifying ambiguous edits · 含糊编辑澄清
+
+[48 paired requests · 逐题数据](agent-clarification.csv) · [Client settings · 客户端设置](agent-intent.md#clarifying-a-vague-edit)
+
+We rotated three client policies within each of six project and context-length combinations (64K and near 128K). Each used eight requests, including four new phrasings. Success required exactly `CLARIFY` after trimming whitespace, a normal stop and no tool call. We executed no proposed calls.
+
+| Policy · 策略 | Strict · 严格通过 | Tool proposals · 拟调用 | Output tokens · 生成量 | Hit limit · 触限 |
+|---|---:|---:|---:|---:|
+| Original · 原策略 | 19/48 | 22 | 11,070 | 6 |
+| Missing criteria reminder · 提醒缺少验收条件 | 40/48 | 3 | 3,644 | 0 |
+| One-word status reminder · 单词状态提示 | 44/48 | 4 | 2,992 | 0 |
+
+Total wait across two-lane HTTP batches fell from 302.85 to 130.16 seconds with the status reminder. On the 36 matched requests, strict success rose from 11 to 36. The other 12 used identical inputs across policies. The opt-in helper is in source at `bcd03555`, which further narrowed its scope after this comparison. The test measures compliance with a fixed status protocol. On the 24 new-phrasing cases the two reminders scored 21 and 20 respectively.
+
+三个项目分别在 64K 和接近 128K 下轮换三种策略，每组八题。模型须正常停止，去掉首尾空白后只输出 `CLARIFY`，且不调用工具。单词提示下双路 HTTP 批次累计等待从 302.85 秒降至 130.16 秒。规则覆盖的 36 题从 11 题通过升至全对，其余 12 题输入相同。客户端已在 `bcd03555` 提供显式开启的澄清功能，并在实测后进一步收窄匹配范围。四种新问法共 24 题，两种提示分别通过 21 和 20 题。这里仅测固定状态词，开放式追问质量仍待验证。
+
+## Experimental expert reads · 专家读取实验
+
+[Fixed-length pairs · 定长对照](agent-expert-reads.csv)
+
+Against `bcd03555`, expert reordering with adaptive prefetch reduced requested expert bytes in all six initial pairs (median reduction 27.36%) and both reverse-order repeats (33.60% and 32.14%). Each run generated 768 tokens across two batches, two lanes and 192 tokens per lane per batch. Reads include file cache hits. In the two repeats, elapsed time from startup through the ten tasks preceding fixed-length generation increased by 13.91% and 0.90%. The engine changes remain unmerged.
+
+专家重排加自适应预读与 `bcd03555` 对照，每组两批，每批双路各生成 192 token，合计 768 token。首轮六对的专家读取请求量均下降，降幅中位数 27.36%，两次反序复测分别下降 33.60% 和 32.14%。读取量包含文件缓存命中。两次复测从启动到定长生成前十题完成的耗时分别增加 13.91% 和 0.90%。这项引擎实验尚未合入。
+
 ## Earlier feature comparisons · 早期单项测试
 
 The following cache and routing tests used separate workloads on the same machine. Their gains cannot be added to the source comparison above.

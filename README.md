@@ -8,9 +8,15 @@
 
 [Download](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) · [Quick start](#quick-start) · [Engineering log](M1_MAX_TURBO_GUIDE.md) · [Community benchmarks](#community-benchmarks)
 
-## Agent performance on M1 Max
+## From local inference to long-context agents
 
-**45.5% less time per ten-task run. Strict completion rose from 60.8% to 90.8%.** Across three development projects, the new configuration finished faster and completed more tasks in all 12 pairs.
+**Near 128K, the median wait for two answers after the first tool results fell from 408.1 seconds to 2.0 seconds.** Both requests reused project code the model had already read. Reading a new project for the first time is still expensive.
+
+We ran Qwen4-35B-A3B on one 64 GB M1 Max with two lanes and a 20 GiB budget including 8 GiB for streamed experts. v1.9.0 includes the opt-in controls below. Defaults are unchanged. Bring your own weights.
+
+### 1 · Reuse project context across tools
+
+**Ten-task runs took 45.5% less time at the median, including startup. Strict completion rose from 60.8% to 90.8%.** We tested three projects at two lengths and reversed version order for the repeat. All 12 pairs finished faster with more tasks correct.
 
 | Workload | Earlier source `f4cdec7d` | With opt-in controls `301db43a` |
 | :--- | ---: | ---: |
@@ -19,13 +25,22 @@
 | Strict task completions | 73/120 | **109/120** |
 | Total input tokens processed by prefill | 2,359,305 | **1,180,043** |
 
-The biggest saving came after the first tool calls. Near 128K, the median wait for those two answers fell from **408.1 s to 2.0 s** by reusing the long prefix. The first read of a new context showed no consistent speedup. Ambiguous edits still prompted the required clarification in only 2/12 trials on each side.
+### 2 · Ask before editing when the goal is unclear
 
-One 64 GB M1 Max, Qwen4-35B-A3B, two lanes, 20 GiB total including 8 GiB for streamed experts. The headline is the median of paired time reductions, including startup. Each project and length ran twice in opposite version order.
+Both builds above clarified only 2 of 12 ambiguous requests. In a [separate 48-pair test](docs/agent-clarification.csv), we enabled a [clarification reminder](docs/agent-intent.md#clarifying-a-vague-edit) for clients that already use a one-word status protocol. When asked to “make the checks more reasonable,” the client can ask what should pass before editing.
+
+| Ambiguous edits | Original policy | One-word reminder |
+| :--- | ---: | ---: |
+| Returned only `CLARIFY` with no tool call | 19/48 | **44/48 (91.7%)** |
+| Requests proposing a tool call | 22 | **4** |
+| Total generated tokens | 11,070 | **2,992 (73.0% fewer)** |
+| Output limits reached | 6 | **0** |
+
+### Research · Read fewer expert weights
+
+Repacking with adaptive read-ahead reduced expert source bytes in [all eight fixed-output pairs](docs/agent-expert-reads.csv), by **32.5% at the median**. The two repeats in reverse order took 0.9% and 13.9% longer end to end. This experiment is excluded from v1.9.0.
 
 [Measurements and limitations](docs/agent-performance.md) · [Cache setup](docs/agent-cache.md) · [Output budgeting](docs/agent-budget.md) · [Tool selection](docs/agent-intent.md) · [Startup warmup](docs/compact-warmup.md)
-
-These options are available in the `m1-turbo` source tree. Defaults are unchanged. The v1.8.1 download predates these changes.
 
 ## Historical decode measurements
 
@@ -86,7 +101,13 @@ The optional **ANE mixer** handles eligible prefill projections and is off by de
 
 ## Quick start
 
-Use an Apple Silicon Mac with macOS 26.4+, Xcode with the Metal 4 toolchain and Python 3.12–3.14. Replace both example paths with [local model directories](docs/models.md#local-model-files). The launcher builds on first use. Dependency setup may require network access even with `--offline`. The examples listen only on loopback.
+**Prebuilt runtime** · On Apple Silicon with macOS 26.4+, extract [v1.9.0](https://github.com/Audrey-cn/splash-m1-turbo/releases/tag/v1.9.0-m1-turbo) and check the version from inside the extracted directory. In the source examples below, replace `./splash` with `./python/bin/python3 -s -B install/launcher.py` to use the bundled engine.
+
+```sh
+./python/bin/python3 -s -B install/launcher.py --version
+```
+
+**From source** · Use an Apple Silicon Mac with macOS 26.4+, Xcode with the Metal 4 toolchain and Python 3.12–3.14. Replace both example paths with [local model directories](docs/models.md#local-model-files). The launcher builds on first use. Dependency setup may require network access even with `--offline`. The examples listen only on loopback.
 
 ```zsh
 git clone -b m1-turbo https://github.com/Audrey-cn/splash-m1-turbo.git

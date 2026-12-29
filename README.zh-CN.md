@@ -8,9 +8,15 @@
 
 [下载](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) · [快速开始](#快速开始) · [工程记录](M1_MAX_TURBO_GUIDE.md) · [社区共测](#社区共测)
 
-## M1 Max 上的 Agent 实测
+## 从本地推理到长上下文 Agent
 
-**每组十项开发任务，耗时降幅中位数为 45.5%，严格完成率从 60.8% 提高到 90.8%。** 三个开发项目共 12 对测试，新配置每一对都更快，正确完成的任务也更多。
+**接近 128K 时，首批两路工具返回后，等到答案的时间中位数从 408.1 秒降到 2.0 秒。** 两路请求复用了已经读过的项目代码。第一次读入新项目仍然很慢。
+
+在同一台 64 GB M1 Max 上运行 Qwen4-35B-A3B，双路并发，20 GiB 总预算包含 8 GiB 流式专家额度。v1.9.0 提供以下可选优化，默认行为不变，模型权重需另备。
+
+### 1 · 复用项目上下文，完成更多开发任务
+
+从启动到做完十题，**耗时降幅中位数为 45.5%，严格完成率从 60.8% 升至 90.8%**。三个项目、两种长度，各交换版本顺序复测一次。12 对里每一对都更快，答对的题也更多。
 
 | 测试场景 | 调研前源码 `f4cdec7d` | 启用优化的源码 `301db43a` |
 | :--- | ---: | ---: |
@@ -19,13 +25,22 @@
 | 严格完成的任务 | 73/120 | **109/120** |
 | 实际预填的输入 token 总数 | 2,359,305 | **1,180,043** |
 
-最大收益来自首次工具回填。接近 128K 时，复用长前缀让首批两路工具返回后等待答案的时间中位数从 **408.1 秒降到 2.0 秒**。首次读入新上下文尚未稳定提速。面对含糊的修改要求，两版均只有 2/12 次按要求澄清。
+### 2 · 修改要求不清楚时，先问再动手
 
-同一台 64 GB M1 Max，Qwen4-35B-A3B，双路并发，20 GiB 总预算已含 8 GiB 流式专家额度。每个项目与长度组合跑两轮，第二轮交换新旧版顺序。耗时包含进程启动，降幅逐对计算后取中位数。
+上面的整版对照里，两版都只在 12 次含糊请求中正确澄清了 2 次。我们另做了 [48 次配对测试](docs/agent-clarification.csv)，让已约定单词状态的客户端按需启用[澄清提示](docs/agent-intent.md#clarifying-a-vague-edit)。例如用户只说“把检查改得合理些”时，客户端可以先向用户询问验收条件。
+
+| 含糊编辑专项 | 原策略 | 启用单词提示 |
+| :--- | ---: | ---: |
+| 仅返回 `CLARIFY` 且未调用工具 | 19/48 | **44/48（91.7%）** |
+| 提议调用工具的次数 | 22 | **4** |
+| 累计生成 token | 11,070 | **2,992（减少 73.0%）** |
+| 输出预算耗尽次数 | 6 | **0** |
+
+### 研究中 · 让专家权重少读一些
+
+[八对定长输出实验](docs/agent-expert-reads.csv)中，重排加自适应预读每次都减少了专家源读取量，中位降幅 **32.5%**。两次反序复测的十题总耗时反而增加了 0.9% 和 13.9%。该实验未随 v1.9.0 发布。
 
 [数据与适用范围](docs/agent-performance.md) · [缓存设置](docs/agent-cache.md) · [输出预算](docs/agent-budget.md) · [工具选择](docs/agent-intent.md) · [启动预热](docs/compact-warmup.md)
-
-以上功能需使用 `m1-turbo` 分支源码并按需开启。默认行为保持不变，v1.8.1 下载包尚不含这些改动。
 
 ## 历史解码成绩
 
@@ -86,7 +101,13 @@ git diff --quiet a13a132824fb0dff1784fe70b0a67ebf4bd80287 -- runtime server inst
 
 ## 快速开始
 
-准备 Apple Silicon Mac、macOS 26.4+、Xcode 和 Metal 4 工具链、Python 3.12–3.14。将两处示例路径换成[本地主模型及兼容草稿目录](docs/models.md#local-model-files)。首次运行会构建引擎，即使使用 `--offline`，依赖安装也可能需要网络。示例仅监听本机回环地址。
+**预编译包** · 在 Apple Silicon Mac（macOS 26.4+）下载并解压 [v1.9.0](https://github.com/Audrey-cn/splash-m1-turbo/releases/tag/v1.9.0-m1-turbo)，进入解压目录，运行以下命令核对版本。将下方源码示例中的 `./splash` 换成 `./python/bin/python3 -s -B install/launcher.py` 即可使用随包引擎。
+
+```sh
+./python/bin/python3 -s -B install/launcher.py --version
+```
+
+**从源码运行** · 准备 Apple Silicon Mac、macOS 26.4+、Xcode 和 Metal 4 工具链、Python 3.12–3.14。将两处示例路径换成[本地主模型及兼容草稿目录](docs/models.md#local-model-files)。首次运行会构建引擎，即使使用 `--offline`，依赖安装也可能需要网络。示例仅监听本机回环地址。
 
 ```zsh
 git clone -b m1-turbo https://github.com/Audrey-cn/splash-m1-turbo.git
