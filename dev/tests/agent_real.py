@@ -605,6 +605,8 @@ for text, cents in json.load(sys.stdin).items():
 
 
 class ClientRun:
+    gpu: gpu_idle.GPUCheck | None = None
+
     def __init__(
         self,
         name,
@@ -766,6 +768,8 @@ class ClientRun:
                 critical_since = None
                 while process.poll() is None:
                     elapsed = time.monotonic() - started
+                    if self.gpu:
+                        self.gpu.check()
                     sample = {"elapsed": elapsed, **memory_sample()}
                     samples.append(sample)
                     # Readiness is required before/after a phase. During work,
@@ -1140,7 +1144,7 @@ def engine_deltas(row):
     }
 
 
-def run_bugfix(name, client, folder, model, context, timeout, modalities):
+def run_bugfix(name, client, folder, model, context, timeout, modalities, gpu=None):
     """One bug fix in a fresh project and session: it passes when
     check_bugfix does. A failure prints what the engine's /status says
     changed over the phase, which tells an engine fault from the model's
@@ -1156,6 +1160,7 @@ def run_bugfix(name, client, folder, model, context, timeout, modalities):
         version=client.get("major_version"),
         project=bugfix_fixture,
     )
+    runner.gpu = gpu
     failure = None
     try:
         try:
@@ -1402,6 +1407,7 @@ def main(argv=None, *, check_gpu=False):
                 served["input_modalities"],
                 version=versions[name].get("major_version"),
             )
+            runner.gpu = gpu
             entry = {**versions[name], "result": "running", "phases": runner.phases}
             document["clients"][name] = entry
             try:
@@ -1421,6 +1427,7 @@ def main(argv=None, *, check_gpu=False):
                 context,
                 args.client_timeout,
                 served["input_modalities"],
+                gpu=gpu,
             )
             if gpu:
                 gpu.check("after bugfix")
