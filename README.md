@@ -6,7 +6,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Download](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) · [Quick start](#quick-start) · [Engineering log](M1_MAX_TURBO_GUIDE.md) · [Community benchmarks](#community-benchmarks)
+[Interactive benchmarks](https://huggingface.co/spaces/auderoy/splash-m1-turbo) · [Download](https://github.com/Audrey-cn/splash-m1-turbo/releases/latest) · [Quick start](#quick-start) · [Engineering log](M1_MAX_TURBO_GUIDE.md) · [Community benchmarks](#community-benchmarks)
 
 ## From local inference to long-context agents
 
@@ -18,8 +18,12 @@ We ran Qwen4-35B-A3B on one 64 GB M1 Max with two lanes and a 20 GiB budget incl
 
 **Ten-task runs took 45.5% less time at the median, including startup. Strict completion rose from 60.8% to 90.8%.** We tested three projects at two lengths and reversed version order for the repeat. All 12 pairs finished faster with more tasks correct.
 
+The follow-up clock starts when the client sends back the tool results and stops when both answers arrive. The ten-task clock includes startup and the initial read. Each length has [six paired runs](docs/agent-version-pairs.csv).
+
 | Workload | Earlier source `f4cdec7d` | With opt-in controls `301db43a` |
 | :--- | ---: | ---: |
+| 64K · median wait after the first tool results | 206.0 s | **1.9 s** |
+| Near 128K · median wait after the first tool results | 408.1 s | **2.0 s** |
 | 64K · median time for ten tasks | 458.5 s | **252.6 s** |
 | Near 128K · median time for ten tasks | 876.1 s | **463.7 s** |
 | Strict task completions | 73/120 | **109/120** |
