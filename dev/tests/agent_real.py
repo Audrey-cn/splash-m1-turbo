@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from dev.tests import smoke_real  # noqa: E402
+from dev.tests import gpu_idle, smoke_real  # noqa: E402
 from dev.tools import build_identity  # noqa: E402
 from install import clients, launcher  # noqa: E402
 from server import serve_options  # noqa: E402
@@ -1278,7 +1278,7 @@ def client_version(path):
     return result
 
 
-def main(argv=None):
+def main(argv=None, *, check_gpu=False):
     args = parse_args(argv)
     selected = args.clients.split(",")
     if (
@@ -1324,8 +1324,13 @@ def main(argv=None):
         "artifacts": str(directory),
         "clients": {},
     }
+    gpu = gpu_idle.GPUCheck(directory / "gpu.jsonl") if check_gpu else None
     process = None
+    gpu_started = False
     try:
+        if gpu:
+            gpu.idle("before")
+            gpu_started = True
         identity = current_build_id()
         if launcher._request_json("/status") is None:
             command = [
@@ -1406,6 +1411,8 @@ def main(argv=None):
                 print(f"{name}: FAIL: {error}", flush=True)
             finally:
                 runner.finish_hermes()
+            if gpu:
+                gpu.check("after client")
             entry["bugfix"] = run_bugfix(
                 name,
                 versions[name],
@@ -1415,6 +1422,8 @@ def main(argv=None):
                 args.client_timeout,
                 served["input_modalities"],
             )
+            if gpu:
+                gpu.check("after bugfix")
             if entry["bugfix"]["result"] == "fail":
                 failure = f"bugfix failed: {entry['bugfix']['error']}"
                 entry.update(result="fail", error=entry.get("error") or failure)
@@ -1442,9 +1451,16 @@ def main(argv=None):
         document.update(result="fail", error=str(error))
         raise
     finally:
-        atomic_json(args.output, document)
-        if process is not None:
-            stop_process(process)
+        try:
+            if process is not None:
+                stop_process(process)
+            if gpu_started:
+                gpu.idle("after")
+        except Exception as error:
+            document.update(result="fail", error=str(error))
+            raise
+        finally:
+            atomic_json(args.output, document)
 
 
 if __name__ == "__main__":
@@ -1453,4 +1469,4 @@ if __name__ == "__main__":
     # run could not be interrupted either. Handled here, the signal is back
     # to its default in every program the run starts.
     signal.signal(signal.SIGINT, signal.default_int_handler)
-    raise SystemExit(main())
+    raise SystemExit(main(check_gpu=sys.platform == "darwin"))
