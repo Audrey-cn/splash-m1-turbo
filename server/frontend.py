@@ -222,6 +222,7 @@ class Frontend:
         # Probed at startup; requests choose among these, never the
         # tokenizer's own.
         self.chat_templates = chat_templates
+        self.require_full_output = os.environ.get("SPLASH_REQUIRE_FULL_OUTPUT") == "1"
         self.stable_tools = (
             os.environ.get("SPLASH_STABLE_TOOLS") == "1"
             and chat_format == QWEN
@@ -1209,6 +1210,8 @@ class Frontend:
         """Use the endpoint's ceiling unless the client needs the whole
         allowance to fit. Check the actual prompt, including image pads,
         before creating a job. This reserves no memory in the engine."""
+        if require_full is None and requested is not None:
+            require_full = self.require_full_output
         if require_full is not None and not isinstance(require_full, bool):
             raise APIError(400, "splash_require_full_output must be a boolean")
         if not require_full and len(prompt_tokens) >= self.max_context:

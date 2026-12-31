@@ -28,7 +28,7 @@ if __name__ == "__main__" and not __package__:
 # exists.
 from server import diagnostics, serve_options, serve_record, unix_socket
 
-from . import clients, paths
+from . import clients, paths, prewarm
 from . import models as model_artifacts
 
 ROOT = paths.ROOT
@@ -424,6 +424,9 @@ def _server(args, model_dir, record):
         PYTHONPATH=str(ROOT),
         **serve_options.serve_environment(args),
     )
+    for name in ("stable_tools", "require_full_output", "adaptive_branch_cache"):
+        if hasattr(args, name):
+            environment["SPLASH_" + name.upper()] = str(int(getattr(args, name)))
     return command, environment
 
 
@@ -662,6 +665,52 @@ def _local_path(value):
     return str(path.parent.resolve() / path.name)
 
 
+AGENT_PROFILES = {
+    "agent-64g": ("20G", "8G"),
+    "agent-32g": ("24G", "6G"),
+}
+
+
+def _agent_options(server, argv):
+    selector = _Parser(add_help=False, allow_abbrev=False)
+    selector.add_argument(
+        "--profile", choices=AGENT_PROFILES, default=argparse.SUPPRESS
+    )
+    server.add_argument(
+        "--profile",
+        choices=AGENT_PROFILES,
+        default=argparse.SUPPRESS,
+        help="agent cache and memory preset",
+    )
+    for option in (
+        "stable-tools",
+        "require-full-output",
+        "adaptive-branch-cache",
+        "persistent-cache",
+    ):
+        server.add_argument(
+            "--no-" + option,
+            dest=option.replace("-", "_"),
+            action="store_false",
+            default=argparse.SUPPRESS,
+        )
+    for option in ("stable-tools", "require-full-output", "adaptive-branch-cache"):
+        server.add_argument(
+            "--" + option, action="store_true", default=argparse.SUPPRESS
+        )
+    selected, _ = selector.parse_known_args(argv)
+    if hasattr(selected, "profile"):
+        memory, experts = AGENT_PROFILES[selected.profile]
+        server.set_defaults(
+            max_memory=serve_options.parse_max_memory(memory),
+            expert_memory=serve_options.parse_expert_memory(experts),
+            persistent_cache=True,
+            stable_tools=True,
+            require_full_output=True,
+            adaptive_branch_cache=True,
+        )
+
+
 def parse_args(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     client_args = []
@@ -761,6 +810,11 @@ def parse_args(argv=None):
         f"HTTP port (default: SPLASH_PORT or {serve_options.DEFAULT_PORT})",
     )
     serve_options.add_serve_arguments(server, groups)
+    if argv[:1] == ["serve"]:
+        _agent_options(server, argv[1:])
+    prewarm.add_arguments(
+        commands.add_parser("prewarm", help="warm a project prefix once when idle")
+    )
     for name in clients.INSTALL_URLS:
         client = commands.add_parser(
             name,
@@ -780,6 +834,10 @@ def parse_args(argv=None):
             client_args = client_args[1:]
     else:
         args = parser.parse_args(argv)
+    if args.command == "prewarm":
+        if client_args:
+            parser.error("unexpected arguments after --")
+        return args
     # An explicit --port wins; SPLASH_PORT is read only without one.
     args.explicit_port = args.port is not None
     if not args.explicit_port:
@@ -853,6 +911,8 @@ def main(argv=None):
             )
         raise
     try:
+        if args.command == "prewarm":
+            return prewarm.run(args)
         return serve(args) if args.command == "serve" else coding_client(args)
     except LauncherError as error:
         if not error.said:
