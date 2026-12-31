@@ -1,6 +1,7 @@
 """Output capacity is checked on the prepared job, before engine submission."""
 
 import unittest
+from unittest.mock import patch
 
 from dev.tests import server_fixtures as fixtures
 from dev.tests.server_fixtures import FOREVER
@@ -63,6 +64,17 @@ class FullOutputTests(unittest.TestCase):
                 with self.assertRaises(ContextLengthError) as rejected:
                     prepare(**{field: 5000}, splash_require_full_output=True)
                 self.assertEqual(rejected.exception.maximum_input_tokens, 0)
+
+    def test_profile_reserves_explicit_output_with_request_override(self):
+        with patch.dict("os.environ", SPLASH_REQUIRE_FULL_OUTPUT="1"):
+            self.setUp()
+        with self.assertRaises(ContextLengthError):
+            self.chat(max_tokens=127)
+        self.assertEqual(
+            self.chat(max_tokens=127, splash_require_full_output=False).max_new_tokens,
+            126,
+        )
+        self.assertEqual(self.chat().max_new_tokens, 126)
 
     def test_unchanged_defaults_and_no_leak_between_requests(self):
         for prepare, field in self.routes():

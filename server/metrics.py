@@ -387,6 +387,14 @@ def timings_dict(result):
     return timings
 
 
+def cache_summary(prompt_n, cache_n):
+    ratio = cache_n / prompt_n if prompt_n > 0 else 0.0
+    summary = {"cache_hit_ratio": ratio}
+    if prompt_n >= 8192 and ratio < 0.1:
+        summary["cache_hint"] = "Low reuse: check whether the prompt prefix changed."
+    return summary
+
+
 def metrics_dict(result):
     # The first native emission can contain a whole speculative block. Its
     # generation precedes TTFT, so none of those tokens belong in the interval
@@ -425,6 +433,7 @@ def metrics_dict(result):
             latency["stream_tokens_per_second"] = rate
     cache_info = result.cache
     cache = {
+        **cache_summary(result.prompt_tokens, cache_info.matched_tokens),
         "status": cache_info.status,
         "matched_tokens": cache_info.matched_tokens,
         "deduplicated_tokens": cache_info.deduplicated_tokens,

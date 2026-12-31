@@ -1694,6 +1694,31 @@ close, whose next tokens are selected again with the stop tokens. Pair it with
 an output limit or a [thinking budget](#thinking-token-budget): thinking that
 would have stopped goes on until it closes.
 
+## Agent profiles and idle prewarm
+
+Use `splash serve --model OWNER/REPO --profile agent-64g` for a compatible MoE
+model. The 64 GB preset sets Metal and expert limits to 20 GiB and 8 GiB.
+`agent-32g` uses 24 GiB and 6 GiB. Check fit for your model and Mac.
+Explicit options win in either order. Both presets enable persistent cache,
+[stable tool ordering and branch retention](agent-cache.md), and require room
+for explicitly requested output tokens. Disable individual settings with
+`--no-persistent-cache`, `--no-stable-tools`, `--no-adaptive-branch-cache` or
+`--no-require-full-output`. A request can set `splash_require_full_output`
+to false to allow clipping.
+
+Run `splash prewarm ./project --dry-run` to see the file count and payload
+size offline. Remove `--dry-run` to send one Chat request with `max_tokens=1`
+to the ready server at `--url` (default `http://127.0.0.1:8000`).
+`--model` overrides the model from `/status`. The command skips busy servers
+and one-minute host load above `--max-load` (default 1). Schedule it externally
+for repeated runs. Git ignore rules apply. Sorted UTF-8 files and their headers
+share `--max-bytes` (default 32768). Review the project before sending its
+contents. Reuse requires a matching rendered prefix, including any tools.
+
+Request diagnostics report `cache_hit_ratio` as matched prefix tokens divided
+by input tokens (zero for empty input). The console hints at prefix changes
+below 10% reuse on inputs of at least 8192 tokens, including cold starts.
+
 ## Agent launchers
 
 Agents must already be installed; `splash claude|opencode|codex|hermes|pi`

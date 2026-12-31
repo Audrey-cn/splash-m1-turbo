@@ -403,6 +403,8 @@ def print_request(record):
     # computed, past its cached prefix.
     if cache.get("deduplicated_tokens"):
         parts.append(f"deduplicated {cache['deduplicated_tokens']:,}")
+    if hint := cache.get("cache_hint"):
+        parts.append(f"{cache['cache_hit_ratio']:.1%} · {hint}")
     parts.append(f"output {record.get('completion_tokens', 0):,}")
     tools = record.get("tools")
     if isinstance(tools, dict) and tools.get("count"):
